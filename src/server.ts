@@ -1,0 +1,131 @@
+import Fastify, { type FastifyInstance } from "fastify";
+import { z } from "zod";
+import type { Config } from "./config.js";
+import type { Db } from "./db.js";
+import { ingestInbound } from "./inbound.js";
+import { tenantReport } from "./report.js";
+import { getTenant, getTenantByPhoneNumberId, type Tenant } from "./tenant.js";
+import type { Channel } from "./whatsapp/client.js";
+import { parseWebhook, verifySignature } from "./whatsapp/webhook.js";
+import { sendOutbound } from "./worker.js";
+
+export interface ServerDeps {
+  db: Db;
+  config: Config;
+  channelFor: (tenant: Tenant) => Channel;
+}
+
+export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInstance {
+  const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
+
+  // Corpo cru e necessario para conferir a assinatura da Meta.
+  app.addContentTypeParser("application/json", { parseAs: "buffer" }, (_req, body, done) => {
+    try {
+      done(null, { raw: body, json: body.length ? JSON.parse(body.toString("utf8")) : {} });
+    } catch (err) {
+      done(err as Error, undefined);
+    }
+  });
+  const jsonOf = (body: unknown) => (body as { json?: unknown } | undefined)?.json ?? {};
+
+  app.get("/health", async () => ({ ok: true }));
+
+  // Verificacao do webhook feita pela Meta ao cadastrar a URL.
+  app.get("/webhooks/whatsapp", async (req, reply) => {
+    const q = req.query as Record<string, string>;
+    if (q["hub.mode"] === "subscribe" && config.WA_VERIFY_TOKEN && q["hub.verify_token"] === config.WA_VERIFY_TOKEN) {
+      return reply.type("text/plain").send(q["hub.challenge"]);
+    }
+    return reply.code(403).send();
+  });
+
+  app.post("/webhooks/whatsapp", async (req, reply) => {
+    const { raw, json } = req.body as { raw: Buffer; json: unknown };
+    if (config.WA_APP_SECRET) {
+      if (!verifySignature(raw, req.headers["x-hub-signature-256"] as string | undefined, config.WA_APP_SECRET)) {
+        req.log.warn("assinatura do webhook invalida");
+        return reply.code(401).send();
+      }
+    } else {
+      req.log.warn("WA_APP_SECRET vazio: assinatura do webhook NAO conferida (aceitavel so em desenvolvimento)");
+    }
+    for (const msg of parseWebhook(json)) {
+      const tenant = await getTenantByPhoneNumberId(db, msg.phoneNumberId);
+      if (!tenant) {
+        req.log.warn({ phoneNumberId: msg.phoneNumberId }, "mensagem para numero sem cliente cadastrado");
+        continue;
+      }
+      const r = await ingestInbound(db, tenant, msg, config.REPLY_DEBOUNCE_MS);
+      req.log.info({ tenant: tenant.slug, conversation: r.conversationId, duplicate: r.duplicate }, "mensagem recebida");
+    }
+    return reply.code(200).send();
+  });
+
+  // ---- Admin (protegido por token ate existir o painel Opus Control) ----
+  app.register(async (admin) => {
+    admin.addHook("onRequest", async (req, reply) => {
+      if (!config.ADMIN_TOKEN || req.headers.authorization !== `Bearer ${config.ADMIN_TOKEN}`) {
+        return reply.code(401).send({ error: "nao autorizado" });
+      }
+    });
+
+    admin.get("/admin/tenants/:id/report", async (req) => {
+      const { id } = z.object({ id: z.coerce.number() }).parse(req.params);
+      const q = z.object({ from: z.string().optional(), to: z.string().optional() }).parse(req.query);
+      const to = q.to ? new Date(q.to) : new Date();
+      const from = q.from ? new Date(q.from) : new Date(to.getTime() - 30 * 86400_000);
+      return tenantReport(db, await getTenant(db, id), from, to);
+    });
+
+    admin.get("/admin/tenants/:id/conversations", async (req) => {
+      const { id } = z.object({ id: z.coerce.number() }).parse(req.params);
+      const { status } = z.object({ status: z.enum(["bot", "humano", "encerrada"]).optional() }).parse(req.query);
+      const r = await db.query(
+        `SELECT conversation.id, conversation.status, conversation.handoff_reason, conversation.started_at,
+                conversation.last_inbound_at, lead.wa_id, COALESCE(lead.name, lead.profile_name) AS lead_name, lead.status AS lead_status
+           FROM conversation JOIN lead ON lead.id = conversation.lead_id
+          WHERE conversation.tenant_id = $1 AND ($2::text IS NULL OR conversation.status = $2)
+          ORDER BY conversation.last_inbound_at DESC LIMIT 100`,
+        [id, status ?? null],
+      );
+      return r.rows;
+    });
+
+    admin.get("/admin/conversations/:id/messages", async (req) => {
+      const { id } = z.object({ id: z.coerce.number() }).parse(req.params);
+      const r = await db.query(
+        `SELECT message.direction, message.sender, message.type, message.body, message.created_at
+           FROM message WHERE message.conversation_id = $1 ORDER BY message.created_at, message.id`,
+        [id],
+      );
+      return r.rows;
+    });
+
+    // Humano responde pela API: a conversa fica com o humano e o bot para.
+    admin.post("/admin/conversations/:id/reply", async (req) => {
+      const { id } = z.object({ id: z.coerce.number() }).parse(req.params);
+      const { text } = z.object({ text: z.string().min(1) }).parse(jsonOf(req.body));
+      const r = await db.query(
+        `UPDATE conversation SET status = 'humano', handoff_at = now(), reply_due_at = NULL,
+                handoff_reason = COALESCE(conversation.handoff_reason, 'humano assumiu')
+          WHERE conversation.id = $1
+          RETURNING conversation.tenant_id::int AS tenant_id,
+                    (SELECT lead.wa_id FROM lead WHERE lead.id = conversation.lead_id) AS wa_id`,
+        [id],
+      );
+      if (!r.rowCount) return { ok: false, error: "conversa nao encontrada" };
+      const tenant = await getTenant(db, r.rows[0].tenant_id);
+      await sendOutbound(db, channelFor(tenant), tenant.id, id, r.rows[0].wa_id, text, "humano");
+      return { ok: true };
+    });
+
+    // Devolve a conversa ao bot.
+    admin.post("/admin/conversations/:id/release", async (req) => {
+      const { id } = z.object({ id: z.coerce.number() }).parse(req.params);
+      await db.query("UPDATE conversation SET status = 'bot' WHERE conversation.id = $1 AND conversation.status = 'humano'", [id]);
+      return { ok: true };
+    });
+  });
+
+  return app;
+}

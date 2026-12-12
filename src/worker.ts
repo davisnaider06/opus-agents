@@ -1,0 +1,142 @@
+import { DateTime } from "luxon";
+import type { Db } from "./db.js";
+import { runAgentTurn, type CreateMessage } from "./agent/run.js";
+import { getTenant, type Tenant } from "./tenant.js";
+import type { Channel } from "./whatsapp/client.js";
+
+export interface WorkerDeps {
+  db: Db;
+  create: CreateMessage;
+  model: string;
+  channelFor: (tenant: Tenant) => Channel;
+  now?: () => DateTime;
+  log?: (msg: string, extra?: unknown) => void;
+}
+
+const FALLBACK_REPLY =
+  "Desculpe, tive um problema aqui para responder. Ja chamei alguem da equipe para continuar seu atendimento.";
+
+/** Pega uma conversa com resposta vencida, travando-a para nenhum outro worker pegar a mesma. */
+async function claimDueConversation(db: Db) {
+  const r = await db.query(
+    `UPDATE conversation SET reply_due_at = NULL
+      WHERE conversation.id = (
+        SELECT conversation.id FROM conversation
+         WHERE conversation.reply_due_at <= now() AND conversation.status = 'bot'
+         ORDER BY conversation.reply_due_at
+         FOR UPDATE SKIP LOCKED
+         LIMIT 1)
+      RETURNING conversation.id::int AS id, conversation.tenant_id::int AS tenant_id, conversation.lead_id::int AS lead_id,
+                conversation.started_at, conversation.first_response_ms`,
+  );
+  return r.rows[0] ?? null;
+}
+
+export async function handoffConversation(db: Db, conversationId: number, reason: string) {
+  await db.query(
+    `UPDATE conversation SET status = 'humano', handoff_reason = $2, handoff_at = now(), reply_due_at = NULL
+      WHERE conversation.id = $1`,
+    [conversationId, reason],
+  );
+}
+
+export async function sendOutbound(
+  db: Db, channel: Channel, tenantId: number, conversationId: number, to: string, body: string, sender: "bot" | "humano",
+) {
+  const wamid = await channel.sendText(to, body);
+  await db.query(
+    `INSERT INTO message (tenant_id, conversation_id, direction, sender, wamid, body, handled)
+     VALUES ($1, $2, 'out', $3, $4, $5, true)`,
+    [tenantId, conversationId, sender, wamid, body],
+  );
+}
+
+/** Processa uma conversa vencida. Retorna false quando nao havia nada para fazer. */
+export async function processNext(deps: WorkerDeps): Promise<boolean> {
+  const { db } = deps;
+  const conv = await claimDueConversation(db);
+  if (!conv) return false;
+
+  const tenant = await getTenant(db, conv.tenant_id);
+  const channel = deps.channelFor(tenant);
+  const pendingMsgs = await db.query(
+    `SELECT message.id::int AS id, message.wamid, message.body FROM message
+      WHERE message.conversation_id = $1 AND message.direction = 'in' AND NOT message.handled
+      ORDER BY message.created_at, message.id`,
+    [conv.id],
+  );
+  if (!pendingMsgs.rowCount) return true;
+  const ids = pendingMsgs.rows.map((m) => m.id);
+  const lastWamid = pendingMsgs.rows[pendingMsgs.rows.length - 1].wamid;
+  const lead = await db.query("SELECT lead.wa_id FROM lead WHERE lead.id = $1", [conv.lead_id]);
+  const to: string = lead.rows[0].wa_id;
+
+  await channel.markReadAndTyping?.(lastWamid).catch((e) => deps.log?.("falha ao marcar como lida", e));
+
+  try {
+    const result = await runAgentTurn({
+      db, create: deps.create, model: deps.model, tenant, leadId: conv.lead_id, conversationId: conv.id,
+      userText: pendingMsgs.rows.map((m) => m.body ?? "").join("\n"),
+      now: deps.now?.() ?? DateTime.now(),
+    });
+    await db.query("UPDATE message SET handled = true WHERE message.id = ANY($1::bigint[])", [ids]);
+
+    if (result.reply) await sendOutbound(db, channel, tenant.id, conv.id, to, result.reply, "bot");
+    if (result.handoff) {
+      await handoffConversation(db, conv.id, result.handoff.reason);
+      if (!result.reply) await sendOutbound(db, channel, tenant.id, conv.id, to, "Vou chamar alguem da equipe para continuar seu atendimento.", "bot");
+      deps.log?.(`conversa ${conv.id} transferida para humano: ${result.handoff.reason}`);
+    }
+    if (result.reply || result.handoff) {
+      await db.query(
+        `UPDATE conversation
+            SET first_response_ms = COALESCE(conversation.first_response_ms,
+                  (EXTRACT(EPOCH FROM (now() - conversation.started_at)) * 1000)::int)
+          WHERE conversation.id = $1`,
+        [conv.id],
+      );
+      await db.query("UPDATE lead SET status = 'em_atendimento' WHERE lead.id = $1 AND lead.status = 'novo'", [conv.lead_id]);
+    }
+  } catch (err) {
+    deps.log?.(`erro ao processar conversa ${conv.id}`, err);
+    await db.query("UPDATE message SET handled = true WHERE message.id = ANY($1::bigint[])", [ids]);
+    await handoffConversation(db, conv.id, "erro interno do agente");
+    await sendOutbound(db, channel, tenant.id, conv.id, to, FALLBACK_REPLY, "bot").catch((e) => deps.log?.("falha no fallback", e));
+  }
+  return true;
+}
+
+/** Devolve ao bot as conversas em que o humano ficou sem responder alem do tempo configurado do cliente. */
+export async function releaseStaleHandoffs(db: Db): Promise<number> {
+  const r = await db.query(
+    `UPDATE conversation SET status = 'bot'
+      WHERE conversation.status = 'humano'
+        AND conversation.handoff_at < now() - make_interval(mins => (
+              SELECT tenant.handoff_timeout_min FROM tenant WHERE tenant.id = conversation.tenant_id))`,
+  );
+  return r.rowCount ?? 0;
+}
+
+export function startWorker(deps: WorkerDeps, intervalMs = 500): () => void {
+  let stopped = false;
+  let lastRelease = 0;
+  const loop = async () => {
+    while (!stopped) {
+      try {
+        if (Date.now() - lastRelease > 60_000) {
+          lastRelease = Date.now();
+          await releaseStaleHandoffs(deps.db);
+        }
+        const didWork = await processNext(deps);
+        if (!didWork) await new Promise((r) => setTimeout(r, intervalMs));
+      } catch (err) {
+        deps.log?.("erro no loop do worker", err);
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  };
+  void loop();
+  return () => {
+    stopped = true;
+  };
+}

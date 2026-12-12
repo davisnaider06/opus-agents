@@ -1,0 +1,37 @@
+# Blueprint do Render: um web service (API + worker no mesmo processo) e um Postgres.
+services:
+  - type: web
+    name: opus-agents
+    runtime: node
+    plan: starter            # o plano free dorme apos inatividade e perde webhooks
+    region: virginia
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: opus-agents-db
+          property: connectionString
+      - key: AGENT_MODEL
+        value: claude-haiku-5-5
+      - key: WA_GRAPH_VERSION
+        value: v26.0
+      - key: REPLY_DEBOUNCE_MS
+        value: "4000"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: WA_VERIFY_TOKEN
+        generateValue: true
+      - key: WA_APP_SECRET
+        sync: false
+      - key: ADMIN_TOKEN
+        generateValue: true
+
+databases:
+  - name: opus-agents-db
+    plan: basic-256mb
+    region: virginia
+    postgresMajorVersion: "16"
