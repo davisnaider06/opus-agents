@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  test: { fileParallelism: false, testTimeout: 20000 },
+  test: { fileParallelism: false, testTimeout: 20000, include: ["test/**/*.test.ts"] },
 });
