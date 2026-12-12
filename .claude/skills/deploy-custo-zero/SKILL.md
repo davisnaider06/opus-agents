@@ -19,7 +19,7 @@ O passo a passo completo para o Davi está em `docs/deploy-custo-zero.md`. Siga-
 2. Anthropic: US$ 5 de crédito e limite de gasto mensal de US$ 5.
 3. Render: New > Blueprint apontando para o repositório (`render.yaml`). Preencher `DATABASE_URL` e `ANTHROPIC_API_KEY`.
 4. Meta: app Business com WhatsApp. Phone number ID, token, número do Davi como destinatário, App Secret em `WA_APP_SECRET`.
-5. Shell do Render: `WA_PHONE_NUMBER_ID=... WA_ACCESS_TOKEN=... npm run seed -- navalha-demo`.
+5. Env do Render: `SEED_TENANTS=navalha-demo`, `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN` (free não tem Shell; o start aplica os clientes listados).
 6. Webhook na Meta: `https://<servico>.onrender.com/webhooks/whatsapp`, verify token = `WA_VERIFY_TOKEN` do Render, assinar `messages`.
 7. UptimeRobot (grátis) em `/health` a cada 10 min.
 
@@ -35,7 +35,7 @@ O passo a passo completo para o Davi está em `docs/deploy-custo-zero.md`. Siga-
 | --- | --- |
 | Nada chega | Webhook não assinado em `messages`, URL errada, ou serviço dormindo (primeira mensagem após 15 min leva ~1 min) |
 | `assinatura do webhook invalida` | `WA_APP_SECRET` errado (é o App Secret, não o token) |
-| `mensagem para numero sem cliente cadastrado` | Seed não rodou com o `WA_PHONE_NUMBER_ID` certo |
-| `WhatsApp API 401` | Token de 24 h expirou; gerar outro ou token de System User e rodar o seed de novo |
+| `mensagem para numero sem cliente cadastrado` | `SEED_TENANTS` ou `WA_PHONE_NUMBER_ID` ausente/errado no Render |
+| `WhatsApp API 401` | Token de 24 h expirou; gerar outro ou token de System User, atualizar `WA_ACCESS_TOKEN` no Render |
 | `WhatsApp API 400` com 131030 | Número de destino não cadastrado na lista do número de teste |
 | `erro ao processar conversa` com erro da Anthropic | Sem crédito ou chave errada |
