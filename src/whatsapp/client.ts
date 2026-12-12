@@ -36,3 +36,20 @@ export class WhatsAppCloudChannel implements Channel {
     });
   }
 }
+
+/**
+ * Contatos do simulador (wa_id comecando com "sim") nunca saem para a Meta: as respostas ficam so no banco.
+ * Permite testar o agente com o modelo real em producao sem depender do app da Meta estar publicado.
+ */
+export const SIM_PREFIX = "sim";
+
+export function withSimulator(real: () => Channel): Channel {
+  return {
+    async sendText(to, body) {
+      return to.startsWith(SIM_PREFIX) ? null : real().sendText(to, body);
+    },
+    async markReadAndTyping(wamid) {
+      if (!wamid.startsWith(SIM_PREFIX)) await real().markReadAndTyping?.(wamid);
+    },
+  };
+}

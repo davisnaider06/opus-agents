@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Config } from "./config.js";
@@ -5,7 +6,8 @@ import type { Db } from "./db.js";
 import { ingestInbound } from "./inbound.js";
 import { tenantReport } from "./report.js";
 import { getTenant, getTenantByPhoneNumberId, type Tenant } from "./tenant.js";
-import type { Channel } from "./whatsapp/client.js";
+import { SIM_PREFIX, type Channel } from "./whatsapp/client.js";
+import { SIMULATOR_HTML } from "./simulator-page.js";
 import { parseWebhook, verifySignature } from "./whatsapp/webhook.js";
 import { sendOutbound } from "./worker.js";
 
@@ -29,6 +31,9 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
   const jsonOf = (body: unknown) => (body as { json?: unknown } | undefined)?.json ?? {};
 
   app.get("/health", async () => ({ ok: true }));
+
+  // Pagina do simulador: so HTML estatico; toda chamada dela passa pelo token de admin.
+  app.get("/simulador", async (_req, reply) => reply.type("text/html; charset=utf-8").send(SIMULATOR_HTML));
 
   // Verificacao do webhook feita pela Meta ao cadastrar a URL.
   app.get("/webhooks/whatsapp", async (req, reply) => {
@@ -117,6 +122,42 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
       const tenant = await getTenant(db, r.rows[0].tenant_id);
       await sendOutbound(db, channelFor(tenant), tenant.id, id, r.rows[0].wa_id, text, "humano");
       return { ok: true };
+    });
+
+    // Simulador: entra como mensagem de WhatsApp de um contato "sim...", passa pelo mesmo worker e modelo real,
+    // e a resposta fica so no banco. Com wait=true espera a resposta do bot (ate 60 s).
+    admin.post("/admin/tenants/:id/simulate", async (req) => {
+      const { id } = z.object({ id: z.coerce.number() }).parse(req.params);
+      const body = z
+        .object({ from: z.string().regex(/^[a-z0-9-]{1,30}$/).default("1"), text: z.string().min(1).max(2000), wait: z.boolean().default(true) })
+        .parse(jsonOf(req.body));
+      const tenant = await getTenant(db, id);
+      const waId = `${SIM_PREFIX}-${body.from}`;
+      const sentAt = new Date();
+      const r = await ingestInbound(
+        db, tenant,
+        { phoneNumberId: tenant.wa_phone_number_id ?? "", waId, profileName: `Simulador ${body.from}`, wamid: `${SIM_PREFIX}-${randomUUID()}`, timestamp: sentAt, type: "text", text: body.text },
+        0,
+      );
+      if (!body.wait) return { conversationId: r.conversationId, replies: [] };
+      const deadline = Date.now() + 60_000;
+      while (Date.now() < deadline) {
+        await new Promise((res) => setTimeout(res, 500));
+        const pending = await db.query(
+          `SELECT count(*)::int AS n FROM message
+            WHERE message.conversation_id = $1 AND message.direction = 'in' AND NOT message.handled`,
+          [r.conversationId],
+        );
+        if (pending.rows[0].n === 0) break;
+      }
+      const out = await db.query(
+        `SELECT message.sender, message.body FROM message
+          WHERE message.conversation_id = $1 AND message.direction = 'out' AND message.created_at >= $2
+          ORDER BY message.created_at, message.id`,
+        [r.conversationId, sentAt],
+      );
+      const conv = await db.query("SELECT conversation.status FROM conversation WHERE conversation.id = $1", [r.conversationId]);
+      return { conversationId: r.conversationId, status: conv.rows[0]?.status, replies: out.rows };
     });
 
     // Devolve a conversa ao bot.

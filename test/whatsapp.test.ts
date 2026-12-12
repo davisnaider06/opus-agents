@@ -4,6 +4,7 @@ import { loadConfig } from "../src/config.js";
 import type { Db } from "../src/db.js";
 import { buildServer } from "../src/server.js";
 import { parseWebhook, verifySignature } from "../src/whatsapp/webhook.js";
+import { withSimulator } from "../src/whatsapp/client.js";
 import { fakeChannel, freshDb, seedTenant, TEST_DB } from "./helpers.js";
 
 const payload = (id: string, body: string, type = "text") => ({
@@ -86,5 +87,39 @@ describe("rotas do webhook", () => {
     const ok = await app.inject({ url: "/admin/tenants/1/report", headers: { authorization: "Bearer adm" } });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().leads.novos).toBe(1);
+  });
+});
+
+describe("simulador", () => {
+  let db: Db;
+  const config = loadConfig({ DATABASE_URL: TEST_DB, ADMIN_TOKEN: "adm" });
+  beforeAll(async () => {
+    db = await freshDb();
+    await seedTenant(db);
+  });
+  afterAll(() => db.end());
+
+  it("grava a mensagem como contato sim- e agenda resposta imediata", async () => {
+    const app = buildServer({ db, config, channelFor: () => fakeChannel().channel });
+    expect((await app.inject({ url: "/simulador" })).statusCode).toBe(200);
+    const noAuth = await app.inject({ method: "POST", url: "/admin/tenants/1/simulate", payload: { text: "oi" } });
+    expect(noAuth.statusCode).toBe(401);
+    const r = await app.inject({
+      method: "POST", url: "/admin/tenants/1/simulate", headers: { authorization: "Bearer adm" },
+      payload: { from: "teste", text: "oi", wait: false },
+    });
+    expect(r.statusCode).toBe(200);
+    const lead = await db.query("SELECT lead.wa_id FROM lead");
+    expect(lead.rows[0].wa_id).toBe("sim-teste");
+    const conv = await db.query("SELECT conversation.reply_due_at <= now() AS due FROM conversation");
+    expect(conv.rows[0].due).toBe(true);
+  });
+
+  it("canal nunca envia para contato do simulador", async () => {
+    const real = fakeChannel();
+    const ch = withSimulator(() => real.channel);
+    expect(await ch.sendText("sim-x", "oi")).toBeNull();
+    await ch.sendText("5511988887777", "oi");
+    expect(real.sent).toEqual([{ to: "5511988887777", body: "oi" }]);
   });
 });

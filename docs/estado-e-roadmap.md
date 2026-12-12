@@ -9,9 +9,12 @@
 - Handoff: bot para; humano responde por `POST /admin/conversations/:id/reply`; volta ao bot após o tempo configurado.
 - Ledger de custo por chamada e relatório por cliente em `GET /admin/tenants/:id/report`.
 - Falha do modelo: cliente recebe aviso e a conversa vai para humano.
-- 16 testes (agenda, webhook, fluxo completo com modelo falso).
+- Simulador em `/simulador` (pede o ADMIN_TOKEN): conversa com o modelo real em produção sem passar pela Meta. Contatos `sim-*` nunca são enviados ao WhatsApp, mas contam no relatório como leads.
+- 19 testes (agenda, webhook, simulador, fluxo completo com modelo falso).
 
 ## Fase 0: no ar de graça (próximo passo)
+
+No ar em https://opus-agents.onrender.com desde 12/12/2026 (Render free). Webhook verificado na Meta, mas o app `opus-agents` não publica sem verificação da empresa por causa dos casos de uso de anúncios, que a Meta não deixa remover. Caminho: app novo só com WhatsApp. Até lá, testar pelo `/simulador`.
 
 Seguir `docs/deploy-custo-zero.md` (skill `deploy-custo-zero`). Critério de pronto: mandar "quero cortar sábado" do WhatsApp do Davi para o número de teste e receber oferta de horário em menos de 10 s.
 

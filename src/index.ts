@@ -6,19 +6,20 @@ import { createPool, migrate } from "./db.js";
 import { tenantFileSchema, upsertTenant } from "./tenant-upsert.js";
 import { buildServer } from "./server.js";
 import type { Tenant } from "./tenant.js";
-import { WhatsAppCloudChannel } from "./whatsapp/client.js";
+import { WhatsAppCloudChannel, withSimulator } from "./whatsapp/client.js";
 import { startWorker } from "./worker.js";
 
 const config = loadConfig();
 const db = createPool(config.DATABASE_URL);
 const anthropic = new Anthropic();
 
-const channelFor = (tenant: Tenant) => {
-  if (!tenant.wa_phone_number_id || !tenant.wa_access_token) {
-    throw new Error(`cliente ${tenant.slug} sem numero de WhatsApp configurado`);
-  }
-  return new WhatsAppCloudChannel(tenant.wa_phone_number_id, tenant.wa_access_token, config.WA_GRAPH_VERSION);
-};
+const channelFor = (tenant: Tenant) =>
+  withSimulator(() => {
+    if (!tenant.wa_phone_number_id || !tenant.wa_access_token) {
+      throw new Error(`cliente ${tenant.slug} sem numero de WhatsApp configurado`);
+    }
+    return new WhatsAppCloudChannel(tenant.wa_phone_number_id, tenant.wa_access_token, config.WA_GRAPH_VERSION);
+  });
 
 await migrate(db);
 
