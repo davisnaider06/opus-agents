@@ -7,21 +7,66 @@
   "min_notice_min": 60,
   "booking_horizon_days": 30,
   "handoff_timeout_min": 120,
+  "owner_whatsapp": "5512991015266",
   "business_hours": {
     "1": [],
-    "2": [["09:00", "19:00"]],
-    "3": [["09:00", "19:00"]],
-    "4": [["09:00", "19:00"]],
-    "5": [["09:00", "20:00"]],
-    "6": [["08:00", "17:00"]],
+    "2": [
+      [
+        "09:00",
+        "19:00"
+      ]
+    ],
+    "3": [
+      [
+        "09:00",
+        "19:00"
+      ]
+    ],
+    "4": [
+      [
+        "09:00",
+        "19:00"
+      ]
+    ],
+    "5": [
+      [
+        "09:00",
+        "20:00"
+      ]
+    ],
+    "6": [
+      [
+        "08:00",
+        "17:00"
+      ]
+    ],
     "7": []
   },
   "knowledge_base": "Barbearia Navalha de Ouro, Rua das Flores, 123, Centro, Sao Paulo. Estacionamento conveniado ao lado.\nPagamento: Pix, cartao de credito e debito. Nao aceitamos cheque.\nAtrasos de mais de 15 minutos podem ter o horario remarcado.\nCancelamento gratuito ate 2 horas antes.\nCriancas a partir de 4 anos.\nTemos cerveja e cafe cortesia.",
   "services": [
-    { "name": "Corte", "duration_min": 30, "price_cents": 5000 },
-    { "name": "Barba", "duration_min": 30, "price_cents": 4000 },
-    { "name": "Corte + barba", "duration_min": 60, "price_cents": 8000 },
-    { "name": "Pigmentacao", "duration_min": 45, "price_cents": 6000 }
+    {
+      "name": "Corte",
+      "duration_min": 30,
+      "price_cents": 5000
+    },
+    {
+      "name": "Barba",
+      "duration_min": 30,
+      "price_cents": 4000
+    },
+    {
+      "name": "Corte + barba",
+      "duration_min": 60,
+      "price_cents": 8000
+    },
+    {
+      "name": "Pigmentacao",
+      "duration_min": 45,
+      "price_cents": 6000
+    }
   ],
-  "professionals": ["Rafa", "Diego"]
+  "professionals": [
+    "Rafa",
+    "Diego"
+  ]
 }
