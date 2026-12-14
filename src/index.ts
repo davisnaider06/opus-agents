@@ -38,7 +38,8 @@ const stopWorker = startWorker({
   create: (params) => anthropic.messages.create(params),
   model: config.AGENT_MODEL,
   channelFor,
-  log: (msg, extra) => app.log.info({ extra }, msg),
+  // Error nao vira JSON sozinho: sem isto a causa (ex.: erro da Graph API) some do log.
+  log: (msg, extra) => (extra instanceof Error ? app.log.error({ err: extra }, msg) : app.log.info({ extra }, msg)),
 });
 
 await app.listen({ port: config.PORT, host: "0.0.0.0" });
