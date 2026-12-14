@@ -16,6 +16,7 @@ export interface Tenant {
   handoff_timeout_min: number;
   wa_phone_number_id: string | null;
   wa_access_token: string | null;
+  owner_whatsapp: string | null;
 }
 
 export interface Service {
@@ -32,7 +33,7 @@ export interface Professional {
 
 const tenantColumns = `tenant.id::int AS id, tenant.slug, tenant.name, tenant.agent_name, tenant.timezone,
   tenant.knowledge_base, tenant.business_hours, tenant.slot_step_min, tenant.min_notice_min,
-  tenant.booking_horizon_days, tenant.handoff_timeout_min, tenant.wa_phone_number_id, tenant.wa_access_token`;
+  tenant.booking_horizon_days, tenant.handoff_timeout_min, tenant.wa_phone_number_id, tenant.wa_access_token, tenant.owner_whatsapp`;
 
 export async function getTenant(db: Db | Tx, id: number): Promise<Tenant> {
   const r = await db.query(`SELECT ${tenantColumns} FROM tenant WHERE tenant.id = $1`, [id]);

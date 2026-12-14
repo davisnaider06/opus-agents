@@ -21,4 +21,14 @@ describe("upsertTenant", () => {
     const t = await db.query("SELECT tenant.wa_phone_number_id FROM tenant WHERE tenant.id = $1", [id]);
     expect(t.rows[0].wa_phone_number_id).toBe("PN1"); // nao apaga o numero quando o seed roda sem ele
   });
+
+  it("numero e dono vem da ficha; numero da ficha vence o da env", async () => {
+    const id = await upsertTenant(db, { ...demo, slug: "outro", whatsapp_phone_number_id: "999", owner_whatsapp: "5512999990000" }, { phoneNumberId: "PN-ENV" });
+    const t = await db.query("SELECT tenant.wa_phone_number_id, tenant.owner_whatsapp, tenant.wa_access_token FROM tenant WHERE tenant.id = $1", [id]);
+    expect(t.rows[0]).toEqual({ wa_phone_number_id: "999", owner_whatsapp: "5512999990000", wa_access_token: null });
+  });
+
+  it("ficha modelo valida no esquema", () => {
+    expect(() => tenantFileSchema.parse(JSON.parse(readFileSync("tenants/_modelo.json", "utf8")))).not.toThrow();
+  });
 });

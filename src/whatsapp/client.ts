@@ -2,6 +2,8 @@
 export interface Channel {
   sendText(to: string, body: string): Promise<string | null>; // retorna o wamid, quando houver
   markReadAndTyping?(wamid: string): Promise<void>;
+  /** Modelo aprovado na Meta; e o unico jeito de escrever para alguem fora da janela de 24 h. */
+  sendTemplate?(to: string, name: string, language: string, bodyParams: string[]): Promise<string | null>;
 }
 
 export class WhatsAppCloudChannel implements Channel {
@@ -24,6 +26,20 @@ export class WhatsAppCloudChannel implements Channel {
 
   async sendText(to: string, body: string): Promise<string | null> {
     const json = await this.post({ messaging_product: "whatsapp", to, type: "text", text: { body } });
+    return json?.messages?.[0]?.id ?? null;
+  }
+
+  async sendTemplate(to: string, name: string, language: string, bodyParams: string[]): Promise<string | null> {
+    const json = await this.post({
+      messaging_product: "whatsapp",
+      to,
+      type: "template",
+      template: {
+        name,
+        language: { code: language },
+        components: [{ type: "body", parameters: bodyParams.map((text) => ({ type: "text", text })) }],
+      },
+    });
     return json?.messages?.[0]?.id ?? null;
   }
 
@@ -50,6 +66,11 @@ export function withSimulator(real: () => Channel): Channel {
     },
     async markReadAndTyping(wamid) {
       if (!wamid.startsWith(SIM_PREFIX)) await real().markReadAndTyping?.(wamid);
+    },
+    async sendTemplate(to, name, language, params) {
+      const ch = real();
+      if (!ch.sendTemplate) throw new Error("canal sem suporte a modelo");
+      return ch.sendTemplate(to, name, language, params);
     },
   };
 }

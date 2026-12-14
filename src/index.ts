@@ -15,20 +15,22 @@ const anthropic = new Anthropic();
 
 const channelFor = (tenant: Tenant) =>
   withSimulator(() => {
-    if (!tenant.wa_phone_number_id || !tenant.wa_access_token) {
-      throw new Error(`cliente ${tenant.slug} sem numero de WhatsApp configurado`);
+    const token = tenant.wa_access_token || config.WA_ACCESS_TOKEN;
+    if (!tenant.wa_phone_number_id || !token) {
+      throw new Error(`cliente ${tenant.slug} sem numero de WhatsApp ou sem token configurado`);
     }
-    return new WhatsAppCloudChannel(tenant.wa_phone_number_id, tenant.wa_access_token, config.WA_GRAPH_VERSION);
+    return new WhatsAppCloudChannel(tenant.wa_phone_number_id, token, config.WA_GRAPH_VERSION);
   });
 
 await migrate(db);
 
 // Plano free do Render nao tem Shell: os clientes listados em SEED_TENANTS sao aplicados a cada deploy.
-// WA_PHONE_NUMBER_ID / WA_ACCESS_TOKEN ligam o numero de teste ao primeiro da lista (trocar o token = mudar a env e redeployar).
+// Cada ficha traz o whatsapp_phone_number_id do seu numero; WA_PHONE_NUMBER_ID so serve de reserva para o primeiro da lista.
+// O token (WA_ACCESS_TOKEN) e lido da env a cada envio e vale para todos os numeros do app.
 const seedSlugs = (process.env.SEED_TENANTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 for (const [i, slug] of seedSlugs.entries()) {
   const file = tenantFileSchema.parse(JSON.parse(await readFile(path.resolve("tenants", `${slug}.json`), "utf8")));
-  const id = await upsertTenant(db, file, i === 0 ? { phoneNumberId: process.env.WA_PHONE_NUMBER_ID, accessToken: process.env.WA_ACCESS_TOKEN } : undefined);
+  const id = await upsertTenant(db, file, i === 0 ? { phoneNumberId: process.env.WA_PHONE_NUMBER_ID } : undefined);
   console.log(`cliente ${slug} aplicado (id ${id})`);
 }
 const app = buildServer({ db, config, channelFor });
@@ -38,6 +40,7 @@ const stopWorker = startWorker({
   create: (params) => anthropic.messages.create(params),
   model: config.AGENT_MODEL,
   channelFor,
+  notify: { template: config.WA_HANDOFF_TEMPLATE || undefined, panelUrl: config.PUBLIC_URL ? `${config.PUBLIC_URL}/painel` : undefined },
   // Error nao vira JSON sozinho: sem isto a causa (ex.: erro da Graph API) some do log.
   log: (msg, extra) => (extra instanceof Error ? app.log.error({ err: extra }, msg) : app.log.info({ extra }, msg)),
 });

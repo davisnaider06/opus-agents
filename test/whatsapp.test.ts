@@ -102,6 +102,9 @@ describe("simulador", () => {
   it("grava a mensagem como contato sim- e agenda resposta imediata", async () => {
     const app = buildServer({ db, config, channelFor: () => fakeChannel().channel });
     expect((await app.inject({ url: "/simulador" })).statusCode).toBe(200);
+    expect((await app.inject({ url: "/painel" })).statusCode).toBe(200);
+    const ts = await app.inject({ url: "/admin/tenants", headers: { authorization: "Bearer adm" } });
+    expect(ts.json()).toEqual([{ id: 1, slug: "teste", name: "Barbearia Teste" }]);
     const noAuth = await app.inject({ method: "POST", url: "/admin/tenants/1/simulate", payload: { text: "oi" } });
     expect(noAuth.statusCode).toBe(401);
     const r = await app.inject({

@@ -5,7 +5,7 @@ description: Cadastra ou atualiza um cliente (barbearia, clínica etc.) na secre
 
 # Novo cliente
 
-Cada cliente é um arquivo `tenants/<slug>.json` aplicado com `npm run seed -- <slug>`. O formato está em `src/tenant-upsert.ts` (`tenantFileSchema`) e o exemplo é `tenants/navalha-demo.json`.
+Cada cliente é um arquivo `tenants/<slug>.json`. Partir de `tenants/_modelo.json` (ficha em branco). O formato está em `src/tenant-upsert.ts` (`tenantFileSchema`) e o exemplo preenchido é `tenants/navalha-demo.json`.
 
 ## Coletar com o Davi (perguntar o que faltar, não inventar)
 
@@ -17,6 +17,8 @@ Cada cliente é um arquivo `tenants/<slug>.json` aplicado com `npm run seed -- <
 - Regras: pagamento, atraso, cancelamento, idade mínima, o que não fazem.
 - Antecedência mínima para agendar e até quantos dias à frente.
 - Em quanto tempo a conversa volta para o bot se o humano não responder.
+- `owner_whatsapp`: WhatsApp de quem atende quando o bot transfere (55 + DDD + número, só dígitos). Recebe o aviso com o link do `/painel`.
+- `whatsapp_phone_number_id`: Phone Number ID do número do cliente (WhatsApp Manager > Números de telefone, ou Etapa 1 do app opus-secretaria).
 
 ## Escrever a base de conhecimento
 
@@ -27,8 +29,8 @@ Cada cliente é um arquivo `tenants/<slug>.json` aplicado com `npm run seed -- <
 ## Aplicar e conferir
 
 1. Criar `tenants/<slug>.json` (slug em minúsculas com hífen).
-2. `npm run seed -- <slug>` local; em produção, no Shell do Render com `WA_PHONE_NUMBER_ID` e `WA_ACCESS_TOKEN` do número do cliente.
+2. Produção (Render free não tem Shell): commitar a ficha e acrescentar o slug em `SEED_TENANTS` (separado por vírgula). O start aplica todas as fichas da lista. O token é o `WA_ACCESS_TOKEN` da env, igual para todos.
 3. `npm run chat -- <slug>` e rodar os cenários da skill `testar-agente`.
 4. Serviço ou profissional removido do arquivo fica inativo, não é apagado (agendamentos antigos apontam para ele).
 
-Lembrete: o número de teste da Meta só serve para demo. Cliente real precisa do número dele conectado (Embedded Signup, ver `docs/decisoes.md`).
+Caminho atual (sem Tech Provider): número novo só para o agente, cadastrado na conta WhatsApp da Opus e no app opus-secretaria. Embedded Signup com o número do próprio cliente fica para depois (ver `docs/decisoes.md`).

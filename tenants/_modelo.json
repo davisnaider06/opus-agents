@@ -1,0 +1,27 @@
+{
+  "slug": "nome-do-cliente",
+  "name": "Nome do negocio como o cliente fala",
+  "agent_name": "Milo",
+  "timezone": "America/Sao_Paulo",
+  "slot_step_min": 30,
+  "min_notice_min": 60,
+  "booking_horizon_days": 30,
+  "handoff_timeout_min": 120,
+  "whatsapp_phone_number_id": "000000000000000",
+  "owner_whatsapp": "5512900000000",
+  "business_hours": {
+    "1": [],
+    "2": [["09:00", "12:00"], ["13:00", "19:00"]],
+    "3": [["09:00", "12:00"], ["13:00", "19:00"]],
+    "4": [["09:00", "12:00"], ["13:00", "19:00"]],
+    "5": [["09:00", "12:00"], ["13:00", "19:00"]],
+    "6": [["08:00", "14:00"]],
+    "7": []
+  },
+  "knowledge_base": "Endereco completo e ponto de referencia.\nFormas de pagamento.\nPolitica de atraso e cancelamento.\nEstacionamento, acessibilidade, criancas, pets.\nPerguntas que o cliente mais recebe e as respostas dele.",
+  "services": [
+    { "name": "Servico 1", "duration_min": 30, "price_cents": 5000 },
+    { "name": "Servico 2", "duration_min": 60, "price_cents": null }
+  ],
+  "professionals": ["Profissional 1"]
+}

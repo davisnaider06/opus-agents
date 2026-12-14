@@ -7,6 +7,7 @@ import { ingestInbound } from "./inbound.js";
 import { tenantReport } from "./report.js";
 import { getTenant, getTenantByPhoneNumberId, type Tenant } from "./tenant.js";
 import { SIM_PREFIX, type Channel } from "./whatsapp/client.js";
+import { PANEL_HTML } from "./panel-page.js";
 import { SIMULATOR_HTML } from "./simulator-page.js";
 import { parseWebhook, verifySignature } from "./whatsapp/webhook.js";
 import { sendOutbound } from "./worker.js";
@@ -34,6 +35,7 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
 
   // Pagina do simulador: so HTML estatico; toda chamada dela passa pelo token de admin.
   app.get("/simulador", async (_req, reply) => reply.type("text/html; charset=utf-8").send(SIMULATOR_HTML));
+  app.get("/painel", async (_req, reply) => reply.type("text/html; charset=utf-8").send(PANEL_HTML));
 
   // Verificacao do webhook feita pela Meta ao cadastrar a URL.
   app.get("/webhooks/whatsapp", async (req, reply) => {
@@ -72,6 +74,11 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
       if (!config.ADMIN_TOKEN || req.headers.authorization !== `Bearer ${config.ADMIN_TOKEN}`) {
         return reply.code(401).send({ error: "nao autorizado" });
       }
+    });
+
+    admin.get("/admin/tenants", async () => {
+      const r = await db.query("SELECT tenant.id::int AS id, tenant.slug, tenant.name FROM tenant WHERE tenant.active ORDER BY tenant.name");
+      return r.rows;
     });
 
     admin.get("/admin/tenants/:id/report", async (req) => {
@@ -120,7 +127,13 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
       );
       if (!r.rowCount) return { ok: false, error: "conversa nao encontrada" };
       const tenant = await getTenant(db, r.rows[0].tenant_id);
-      await sendOutbound(db, channelFor(tenant), tenant.id, id, r.rows[0].wa_id, text, "humano");
+      try {
+        await sendOutbound(db, channelFor(tenant), tenant.id, id, r.rows[0].wa_id, text, "humano");
+      } catch (err) {
+        // Caso comum: passou de 24 h desde a ultima mensagem do cliente e a Meta so aceita modelo aprovado.
+        req.log.error({ err }, "falha ao enviar resposta do atendente");
+        return { ok: false, error: (err as Error).message };
+      }
       return { ok: true };
     });
 

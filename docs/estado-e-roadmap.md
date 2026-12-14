@@ -10,7 +10,10 @@
 - Ledger de custo por chamada e relatório por cliente em `GET /admin/tenants/:id/report`.
 - Falha do modelo: cliente recebe aviso e a conversa vai para humano.
 - Simulador em `/simulador` (pede o ADMIN_TOKEN): conversa com o modelo real em produção sem passar pela Meta. Contatos `sim-*` nunca são enviados ao WhatsApp, mas contam no relatório como leads.
-- 19 testes (agenda, webhook, simulador, fluxo completo com modelo falso).
+- Painel de atendimento em `/painel` (ADMIN_TOKEN): conversas que precisam de humano, histórico, responder como atendente, devolver ao bot.
+- Aviso ao dono (`owner_whatsapp` na ficha) quando o bot transfere: texto com link do painel, ou modelo aprovado via `WA_HANDOFF_TEMPLATE`.
+- Vários clientes no mesmo app: cada ficha traz `whatsapp_phone_number_id`; token único `WA_ACCESS_TOKEN` (usuário do sistema). Ficha em branco: `tenants/_modelo.json`.
+- 24 testes (agenda, webhook, simulador, painel, aviso ao dono, fluxo completo com modelo falso).
 
 ## Fase 0: no ar de graça (próximo passo)
 

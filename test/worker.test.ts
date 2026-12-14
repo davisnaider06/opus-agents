@@ -94,6 +94,44 @@ describe("fluxo de atendimento", () => {
     expect(await releaseStaleHandoffs(db)).toBe(1);
   });
 
+  it("transferencia avisa o dono: texto com link do painel, ou modelo quando configurado", async () => {
+    await db.query("UPDATE tenant SET owner_whatsapp = '5512999990000'");
+    const handoffScript = () => scriptedModel([
+      [{ type: "tool_use", name: "transferir_humano", input: { motivo: "quer desconto" } }],
+      [{ type: "text", text: "Vou chamar alguem da equipe.", citations: null }],
+    ]);
+    const { sent, channel } = fakeChannel();
+    await receive("me da um desconto?");
+    const m1 = handoffScript();
+    await processNext({ db, create: m1.create, model: "m", channelFor: () => channel, now: () => now, notify: { panelUrl: "https://x/painel" } });
+    const aviso = sent.find((s) => s.to === "5512999990000")!;
+    expect(aviso.body).toContain("Joao (+5511988887777)");
+    expect(aviso.body).toContain("quer desconto");
+    expect(aviso.body).toContain("https://x/painel");
+
+    const templates: unknown[] = [];
+    const withTemplate = { ...channel, sendTemplate: async (...a: unknown[]) => (templates.push(a), "w") };
+    await receive("outra pessoa", "5511977776666");
+    const m2 = handoffScript();
+    await processNext({ db, create: m2.create, model: "m", channelFor: () => withTemplate, now: () => now, notify: { template: "aviso_humano" } });
+    expect(templates).toEqual([["5512999990000", "aviso_humano", "pt_BR", ["Joao (+5511977776666)", "quer desconto"]]]);
+  });
+
+  it("falha ao avisar o dono nao derruba o atendimento", async () => {
+    await db.query("UPDATE tenant SET owner_whatsapp = '5512999990000'");
+    const { sent, channel } = fakeChannel();
+    const flaky = { sendText: async (to: string, body: string) => { if (to === "5512999990000") throw new Error("fora da janela"); return channel.sendText(to, body); } };
+    const model = scriptedModel([
+      [{ type: "tool_use", name: "transferir_humano", input: { motivo: "x" } }],
+      [{ type: "text", text: "Ja chamei a equipe.", citations: null }],
+    ]);
+    const logs: string[] = [];
+    await receive("oi");
+    await processNext({ db, create: model.create, model: "m", channelFor: () => flaky, now: () => now, log: (m) => logs.push(m) });
+    expect(sent).toEqual([{ to: "5511988887777", body: "Ja chamei a equipe." }]);
+    expect(logs.some((l) => l.includes("avisar o dono"))).toBe(true);
+  });
+
   it("erro no modelo: cliente recebe aviso e conversa vai para humano", async () => {
     const { sent, channel } = fakeChannel();
     const model = scriptedModel([new Error("API fora")]);

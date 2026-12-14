@@ -11,6 +11,33 @@ export interface WorkerDeps {
   channelFor: (tenant: Tenant) => Channel;
   now?: () => DateTime;
   log?: (msg: string, extra?: unknown) => void;
+  /** Aviso ao dono quando a conversa vai para humano. */
+  notify?: { template?: string; panelUrl?: string };
+}
+
+/**
+ * Avisa o dono (tenant.owner_whatsapp) que uma conversa precisa de humano.
+ * Texto simples so chega se o dono falou com o numero nas ultimas 24 h; com WA_HANDOFF_TEMPLATE usa o modelo aprovado.
+ * Falha aqui nunca derruba o atendimento: so vai para o log.
+ */
+export async function notifyOwner(deps: WorkerDeps, tenant: Tenant, channel: Channel, conversationId: number, reason: string) {
+  if (!tenant.owner_whatsapp) return;
+  const lead = await deps.db.query(
+    `SELECT COALESCE(lead.name, lead.profile_name, lead.wa_id) AS who, lead.wa_id FROM conversation
+       JOIN lead ON lead.id = conversation.lead_id WHERE conversation.id = $1`,
+    [conversationId],
+  );
+  const who = `${lead.rows[0]?.who ?? "cliente"} (+${lead.rows[0]?.wa_id ?? "?"})`;
+  try {
+    if (deps.notify?.template && channel.sendTemplate) {
+      await channel.sendTemplate(tenant.owner_whatsapp, deps.notify.template, "pt_BR", [who, reason]);
+    } else {
+      const link = deps.notify?.panelUrl ? `\nResponda pelo painel: ${deps.notify.panelUrl}` : "";
+      await channel.sendText(tenant.owner_whatsapp, `[${tenant.name}] ${who} precisa de atendimento humano.\nMotivo: ${reason}${link}`);
+    }
+  } catch (err) {
+    deps.log?.(`falha ao avisar o dono do cliente ${tenant.slug}`, err);
+  }
 }
 
 const FALLBACK_REPLY =
@@ -84,6 +111,7 @@ export async function processNext(deps: WorkerDeps): Promise<boolean> {
     if (result.reply) await sendOutbound(db, channel, tenant.id, conv.id, to, result.reply, "bot");
     if (result.handoff) {
       await handoffConversation(db, conv.id, result.handoff.reason);
+      await notifyOwner(deps, tenant, channel, conv.id, result.handoff.reason);
       if (!result.reply) await sendOutbound(db, channel, tenant.id, conv.id, to, "Vou chamar alguem da equipe para continuar seu atendimento.", "bot");
       deps.log?.(`conversa ${conv.id} transferida para humano: ${result.handoff.reason}`);
     }
@@ -102,6 +130,7 @@ export async function processNext(deps: WorkerDeps): Promise<boolean> {
     await db.query("UPDATE message SET handled = true WHERE message.id = ANY($1::bigint[])", [ids]);
     await handoffConversation(db, conv.id, "erro interno do agente");
     await sendOutbound(db, channel, tenant.id, conv.id, to, FALLBACK_REPLY, "bot").catch((e) => deps.log?.("falha no fallback", e));
+    await notifyOwner(deps, tenant, channel, conv.id, "erro interno do agente");
   }
   return true;
 }
