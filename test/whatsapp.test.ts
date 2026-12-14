@@ -123,3 +123,18 @@ describe("simulador", () => {
     expect(real.sent).toEqual([{ to: "5511988887777", body: "oi" }]);
   });
 });
+
+describe("release-all", () => {
+  it("devolve ao bot as conversas com humano do cliente", async () => {
+    const db = await freshDb();
+    await seedTenant(db);
+    const config = loadConfig({ DATABASE_URL: TEST_DB, ADMIN_TOKEN: "adm" });
+    const app = buildServer({ db, config, channelFor: () => fakeChannel().channel });
+    await app.inject({ method: "POST", url: "/admin/tenants/1/simulate", headers: { authorization: "Bearer adm" }, payload: { text: "oi", wait: false } });
+    await db.query("UPDATE conversation SET status = 'humano'");
+    const r = await app.inject({ method: "POST", url: "/admin/tenants/1/release-all", headers: { authorization: "Bearer adm" } });
+    expect(r.json().released).toBe(1);
+    expect((await db.query("SELECT conversation.status FROM conversation")).rows[0].status).toBe("bot");
+    await db.end();
+  });
+});

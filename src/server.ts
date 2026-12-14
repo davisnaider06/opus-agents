@@ -160,6 +160,16 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
       return { conversationId: r.conversationId, status: conv.rows[0]?.status, replies: out.rows };
     });
 
+    // Devolve ao bot todas as conversas do cliente que estao com humano (util em teste, depois de um erro).
+    admin.post("/admin/tenants/:id/release-all", async (req) => {
+      const { id } = z.object({ id: z.coerce.number() }).parse(req.params);
+      const r = await db.query(
+        "UPDATE conversation SET status = 'bot' WHERE conversation.tenant_id = $1 AND conversation.status = 'humano'",
+        [id],
+      );
+      return { ok: true, released: r.rowCount ?? 0 };
+    });
+
     // Devolve a conversa ao bot.
     admin.post("/admin/conversations/:id/release", async (req) => {
       const { id } = z.object({ id: z.coerce.number() }).parse(req.params);

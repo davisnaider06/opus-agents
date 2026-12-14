@@ -17,6 +17,7 @@ export const SIMULATOR_HTML = `<!doctype html>
   <input id="token" type="password" placeholder="ADMIN_TOKEN" size="14">
   <input id="tenant" type="number" value="1" min="1" style="width:60px" title="id do cliente">
   <button id="nova" type="button">Nova conversa</button>
+  <button id="liberar" type="button" title="Tira do humano todas as conversas deste cliente, inclusive as do WhatsApp">Devolver tudo ao bot</button>
 </header>
 <div id="log"></div>
 <form id="f"><textarea id="t" rows="2" placeholder="Escreva como se fosse o cliente no WhatsApp"></textarea><button id="b">Enviar</button></form>
@@ -28,6 +29,10 @@ let from = sessionStorage.getItem("opus_sim_from") || newFrom();
 function newFrom(){ const f = Date.now().toString(36); sessionStorage.setItem("opus_sim_from", f); return f; }
 function add(cls, text){ const d = document.createElement("div"); d.className = "m " + cls; d.textContent = text; $("log").append(d); d.scrollIntoView(); }
 $("nova").onclick = () => { from = newFrom(); $("log").innerHTML = ""; add("sys", "Nova conversa (contato sim-" + from + ")"); };
+$("liberar").onclick = async () => {
+  const res = await fetch("/admin/tenants/" + $("tenant").value + "/release-all", { method: "POST", headers: { authorization: "Bearer " + $("token").value.trim() } });
+  add("sys", res.ok ? "Conversas devolvidas ao bot: " + (await res.json()).released : "Falhou (" + res.status + ")");
+};
 $("t").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("f").requestSubmit(); } });
 $("f").onsubmit = async (e) => {
   e.preventDefault();
