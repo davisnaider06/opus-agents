@@ -29,7 +29,7 @@ export async function notifyOwner(deps: WorkerDeps, tenant: Tenant, channel: Cha
   );
   const who = `${lead.rows[0]?.who ?? "cliente"} (+${lead.rows[0]?.wa_id ?? "?"})`;
   try {
-    if (deps.notify?.template && channel.sendTemplate) {
+    if (deps.notify?.template && tenant.channel !== "twilio" && channel.sendTemplate) {
       await channel.sendTemplate(tenant.owner_whatsapp, deps.notify.template, "pt_BR", [who, reason]);
     } else {
       const link = deps.notify?.panelUrl ? `\nResponda pelo painel: ${deps.notify.panelUrl}` : "";

@@ -5,11 +5,12 @@ import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import { ingestInbound } from "./inbound.js";
 import { tenantReport } from "./report.js";
-import { getTenant, getTenantByPhoneNumberId, type Tenant } from "./tenant.js";
+import { getTenant, getTenantByPhoneNumberId, getTenantByTwilioFrom, type Tenant } from "./tenant.js";
 import { SIM_PREFIX, type Channel } from "./whatsapp/client.js";
 import { PANEL_HTML } from "./panel-page.js";
 import { SIMULATOR_HTML } from "./simulator-page.js";
 import { parseStatuses, parseWebhook, verifySignature } from "./whatsapp/webhook.js";
+import { parseTwilioInbound, verifyTwilioSignature } from "./whatsapp/twilio.js";
 import { sendOutbound } from "./worker.js";
 
 export interface ServerDeps {
@@ -29,6 +30,22 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
       done(err as Error, undefined);
     }
   });
+  // Twilio manda formulario (application/x-www-form-urlencoded); a assinatura e sobre os parametros, nao o corpo cru.
+  app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_req, body, done) => {
+    done(null, Object.fromEntries(new URLSearchParams(body as string)));
+  });
+  const twilioOk = (req: { url: string; headers: Record<string, unknown>; body: unknown; log: { warn: (m: string) => void } }) => {
+    if (!config.TWILIO_AUTH_TOKEN || !config.PUBLIC_URL) {
+      req.log.warn("TWILIO_AUTH_TOKEN ou PUBLIC_URL vazio: assinatura do Twilio NAO conferida");
+      return true;
+    }
+    return verifyTwilioSignature(
+      config.PUBLIC_URL + req.url,
+      (req.body ?? {}) as Record<string, string>,
+      req.headers["x-twilio-signature"] as string | undefined,
+      config.TWILIO_AUTH_TOKEN,
+    );
+  };
   const jsonOf = (body: unknown) => (body as { json?: unknown } | undefined)?.json ?? {};
 
   app.get("/health", async () => ({ ok: true }));
@@ -71,6 +88,34 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
       req.log.info({ tenant: tenant.slug, conversation: r.conversationId, duplicate: r.duplicate }, "mensagem recebida");
     }
     return reply.code(200).send();
+  });
+
+  app.post("/webhooks/twilio", async (req, reply) => {
+    if (!twilioOk(req)) {
+      req.log.warn("assinatura do Twilio invalida");
+      return reply.code(403).send();
+    }
+    const msg = parseTwilioInbound((req.body ?? {}) as Record<string, string>);
+    if (msg) {
+      const tenant = await getTenantByTwilioFrom(db, msg.phoneNumberId);
+      if (!tenant) {
+        req.log.warn({ to: msg.phoneNumberId }, "mensagem do Twilio para numero sem cliente cadastrado");
+      } else {
+        const r = await ingestInbound(db, tenant, msg, config.REPLY_DEBOUNCE_MS);
+        req.log.info({ tenant: tenant.slug, conversation: r.conversationId, duplicate: r.duplicate }, "mensagem recebida (twilio)");
+      }
+    }
+    // Resposta vazia em TwiML: a resposta do bot sai depois, pela API, quando o worker processar.
+    return reply.type("text/xml").send("<Response></Response>");
+  });
+
+  app.post("/webhooks/twilio/status", async (req, reply) => {
+    if (!twilioOk(req)) return reply.code(403).send();
+    const p = (req.body ?? {}) as Record<string, string>;
+    const fields = { sid: p.MessageSid, status: p.MessageStatus, errorCode: p.ErrorCode, errorMessage: p.ErrorMessage };
+    if (p.MessageStatus === "failed" || p.MessageStatus === "undelivered") req.log.error(fields, "falha na entrega da mensagem (twilio)");
+    else req.log.info(fields, "status de entrega (twilio)");
+    return reply.code(204).send();
   });
 
   // ---- Admin (protegido por token ate existir o painel Opus Control) ----

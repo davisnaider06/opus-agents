@@ -21,7 +21,7 @@ Secretária 24h no WhatsApp, multi-cliente, da Opus (opusnex.com.br). Primeiro a
 | Fila | Nenhuma: coluna `conversation.reply_due_at` + `FOR UPDATE SKIP LOCKED` | Zero dependência, sobrevive a restart; trocar por fila só se escalar |
 | Datas | luxon | Fuso por cliente (`tenant.timezone`) |
 | Modelo | Claude Haiku 5.5 (`claude-haiku-5-5`), `effort: low`, SDK `@anthropic-ai/sdk` com loop manual | Barato (US$ 0,10 / 0,50 por MTok) e rápido; loop manual para gravar custo e controlar handoff |
-| WhatsApp | Cloud API oficial da Meta, direto, sem BSP | Dentro dos termos; não oficial arrisca banimento do número do cliente |
+| WhatsApp | Twilio (BSP oficial) agora; Cloud API direto da Meta como segundo adaptador | 2026-12-15: número de teste da Meta travou (131031) e o prazo é 25/12; Twilio cobra US$ 0,005/msg além da Meta. Não oficial arrisca banimento |
 | Deploy | Render free + Neon free | Custo zero (ver `docs/deploy-custo-zero.md`) |
 
 ## Mapa do código
@@ -29,6 +29,7 @@ Secretária 24h no WhatsApp, multi-cliente, da Opus (opusnex.com.br). Primeiro a
 - `src/index.ts` sobe API + worker no mesmo processo.
 - `src/server.ts` rotas: webhook (`GET` verificação, `POST` mensagens com HMAC) e `/admin/*` (Bearer `ADMIN_TOKEN`).
 - `src/whatsapp/webhook.ts` parse do payload e assinatura; `src/whatsapp/client.ts` interface `Channel` e `WhatsAppCloudChannel`.
+- `src/whatsapp/twilio.ts` canal Twilio (envio, parse do formulario, assinatura X-Twilio-Signature). Provedor escolhido por cliente em `tenant.channel` ('meta' | 'twilio'); webhook em `/webhooks/twilio` e `/webhooks/twilio/status`.
 - `src/inbound.ts` grava a mensagem (idempotente pelo `wamid`), abre/reusa conversa (nova após 24 h) e agenda resposta com debounce.
 - `src/worker.ts` pega conversa vencida, roda o agente, envia, faz handoff, devolve ao bot após `handoff_timeout_min`.
 - `src/agent/run.ts` loop do agente (máx. 6 passos), grava `llm_call` (custo) e `llm_message` (transcrição exata, só se o turno terminar).

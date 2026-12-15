@@ -23,12 +23,20 @@ describe("upsertTenant", () => {
   });
 
   it("numero e dono vem da ficha; numero da ficha vence o da env", async () => {
-    const id = await upsertTenant(db, { ...demo, slug: "outro", whatsapp_phone_number_id: "999", owner_whatsapp: "5512999990000" }, { phoneNumberId: "PN-ENV" });
+    const id = await upsertTenant(db, { ...demo, slug: "outro", channel: "meta", twilio_from: undefined, whatsapp_phone_number_id: "999", owner_whatsapp: "5512999990000" }, { phoneNumberId: "PN-ENV" });
     const t = await db.query("SELECT tenant.wa_phone_number_id, tenant.owner_whatsapp, tenant.wa_access_token FROM tenant WHERE tenant.id = $1", [id]);
     expect(t.rows[0]).toEqual({ wa_phone_number_id: "999", owner_whatsapp: "5512999990000", wa_access_token: null });
   });
 
   it("ficha modelo valida no esquema", () => {
     expect(() => tenantFileSchema.parse(JSON.parse(readFileSync("tenants/_modelo.json", "utf8")))).not.toThrow();
+  });
+});
+
+describe("ficha com Twilio", () => {
+  it("channel twilio exige twilio_from", () => {
+    const base = JSON.parse(readFileSync("tenants/_modelo.json", "utf8"));
+    expect(() => tenantFileSchema.parse({ ...base, channel: "twilio" })).toThrow(/twilio_from/);
+    expect(tenantFileSchema.parse({ ...base, channel: "twilio", twilio_from: "14155238886" }).twilio_from).toBe("14155238886");
   });
 });

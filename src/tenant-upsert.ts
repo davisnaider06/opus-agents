@@ -20,7 +20,10 @@ export const tenantFileSchema = z.object({
   whatsapp_phone_number_id: z.string().regex(/^\d+$/).optional(),
   // WhatsApp de quem atende quando o bot transfere (so digitos, com 55 e DDD).
   owner_whatsapp: z.string().regex(/^\d{12,13}$/).optional(),
-});
+  // Provedor do WhatsApp. 'twilio' exige twilio_from (numero remetente no Twilio, so digitos com DDI).
+  channel: z.enum(["meta", "twilio"]).default("meta"),
+  twilio_from: z.string().regex(/^\d{10,15}$/).optional(),
+}).refine((f) => f.channel !== "twilio" || !!f.twilio_from, { message: "channel twilio exige twilio_from", path: ["twilio_from"] });
 
 export type TenantFile = z.infer<typeof tenantFileSchema>;
 
@@ -37,8 +40,9 @@ export async function upsertTenant(
   return withTx(db, async (tx) => {
     const t = await tx.query(
       `INSERT INTO tenant (slug, name, agent_name, timezone, slot_step_min, min_notice_min, booking_horizon_days,
-                           handoff_timeout_min, business_hours, knowledge_base, wa_phone_number_id, wa_access_token, owner_whatsapp)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                           handoff_timeout_min, business_hours, knowledge_base, wa_phone_number_id, wa_access_token, owner_whatsapp,
+                           channel, twilio_from)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        ON CONFLICT (slug) DO UPDATE SET
          name = EXCLUDED.name, agent_name = EXCLUDED.agent_name, timezone = EXCLUDED.timezone,
          slot_step_min = EXCLUDED.slot_step_min, min_notice_min = EXCLUDED.min_notice_min,
@@ -46,13 +50,14 @@ export async function upsertTenant(
          business_hours = EXCLUDED.business_hours, knowledge_base = EXCLUDED.knowledge_base,
          wa_phone_number_id = COALESCE(EXCLUDED.wa_phone_number_id, tenant.wa_phone_number_id),
          wa_access_token = COALESCE(EXCLUDED.wa_access_token, tenant.wa_access_token),
-         owner_whatsapp = EXCLUDED.owner_whatsapp
+         owner_whatsapp = EXCLUDED.owner_whatsapp,
+         channel = EXCLUDED.channel, twilio_from = EXCLUDED.twilio_from
        RETURNING tenant.id::int AS id`,
       [
         file.slug, file.name, file.agent_name, file.timezone, file.slot_step_min, file.min_notice_min,
         file.booking_horizon_days, file.handoff_timeout_min, JSON.stringify(file.business_hours), file.knowledge_base,
         file.whatsapp_phone_number_id || whatsapp?.phoneNumberId || null, whatsapp?.accessToken || null,
-        file.owner_whatsapp ?? null,
+        file.owner_whatsapp ?? null, file.channel, file.twilio_from ?? null,
       ],
     );
     const tenantId: number = t.rows[0].id;

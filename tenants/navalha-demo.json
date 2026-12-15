@@ -8,6 +8,8 @@
   "booking_horizon_days": 30,
   "handoff_timeout_min": 120,
   "owner_whatsapp": "5512991015266",
+  "channel": "twilio",
+  "twilio_from": "14155238886",
   "business_hours": {
     "1": [],
     "2": [

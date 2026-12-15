@@ -13,6 +13,9 @@ const schema = z.object({
   WA_HANDOFF_TEMPLATE: z.string().default(""),
   // URL publica do servico, usada no link do painel dentro do aviso.
   PUBLIC_URL: z.string().default(""),
+  // Twilio (clientes com channel = 'twilio'). Auth Token tambem confere a assinatura do webhook.
+  TWILIO_ACCOUNT_SID: z.string().default(""),
+  TWILIO_AUTH_TOKEN: z.string().default(""),
   REPLY_DEBOUNCE_MS: z.coerce.number().int().min(0).default(4000),
   PORT: z.coerce.number().int().default(3000),
 });

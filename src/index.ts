@@ -7,6 +7,7 @@ import { tenantFileSchema, upsertTenant } from "./tenant-upsert.js";
 import { buildServer } from "./server.js";
 import type { Tenant } from "./tenant.js";
 import { WhatsAppCloudChannel, withSimulator } from "./whatsapp/client.js";
+import { TwilioChannel } from "./whatsapp/twilio.js";
 import { startWorker } from "./worker.js";
 
 const config = loadConfig();
@@ -15,6 +16,13 @@ const anthropic = new Anthropic();
 
 const channelFor = (tenant: Tenant) =>
   withSimulator(() => {
+    if (tenant.channel === "twilio") {
+      if (!tenant.twilio_from || !config.TWILIO_ACCOUNT_SID || !config.TWILIO_AUTH_TOKEN) {
+        throw new Error(`cliente ${tenant.slug} no Twilio sem twilio_from ou sem TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN`);
+      }
+      const statusCallback = config.PUBLIC_URL ? `${config.PUBLIC_URL}/webhooks/twilio/status` : undefined;
+      return new TwilioChannel(config.TWILIO_ACCOUNT_SID, config.TWILIO_AUTH_TOKEN, tenant.twilio_from, statusCallback);
+    }
     const token = tenant.wa_access_token || config.WA_ACCESS_TOKEN;
     if (!tenant.wa_phone_number_id || !token) {
       throw new Error(`cliente ${tenant.slug} sem numero de WhatsApp ou sem token configurado`);

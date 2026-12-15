@@ -17,6 +17,8 @@ export interface Tenant {
   wa_phone_number_id: string | null;
   wa_access_token: string | null;
   owner_whatsapp: string | null;
+  channel: "meta" | "twilio";
+  twilio_from: string | null;
 }
 
 export interface Service {
@@ -33,7 +35,8 @@ export interface Professional {
 
 const tenantColumns = `tenant.id::int AS id, tenant.slug, tenant.name, tenant.agent_name, tenant.timezone,
   tenant.knowledge_base, tenant.business_hours, tenant.slot_step_min, tenant.min_notice_min,
-  tenant.booking_horizon_days, tenant.handoff_timeout_min, tenant.wa_phone_number_id, tenant.wa_access_token, tenant.owner_whatsapp`;
+  tenant.booking_horizon_days, tenant.handoff_timeout_min, tenant.wa_phone_number_id, tenant.wa_access_token, tenant.owner_whatsapp,
+  tenant.channel, tenant.twilio_from`;
 
 export async function getTenant(db: Db | Tx, id: number): Promise<Tenant> {
   const r = await db.query(`SELECT ${tenantColumns} FROM tenant WHERE tenant.id = $1`, [id]);
@@ -45,6 +48,14 @@ export async function getTenantByPhoneNumberId(db: Db | Tx, phoneNumberId: strin
   const r = await db.query(
     `SELECT ${tenantColumns} FROM tenant WHERE tenant.wa_phone_number_id = $1 AND tenant.active`,
     [phoneNumberId],
+  );
+  return r.rows[0] ?? null;
+}
+
+export async function getTenantByTwilioFrom(db: Db | Tx, fromDigits: string): Promise<Tenant | null> {
+  const r = await db.query(
+    `SELECT ${tenantColumns} FROM tenant WHERE tenant.twilio_from = $1 AND tenant.channel = 'twilio' AND tenant.active`,
+    [fromDigits],
   );
   return r.rows[0] ?? null;
 }
