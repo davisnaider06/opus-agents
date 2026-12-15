@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
 import type { Db } from "../src/db.js";
 import { buildServer } from "../src/server.js";
-import { parseWebhook, verifySignature } from "../src/whatsapp/webhook.js";
+import { parseStatuses, parseWebhook, verifySignature } from "../src/whatsapp/webhook.js";
 import { withSimulator } from "../src/whatsapp/client.js";
 import { fakeChannel, freshDb, seedTenant, TEST_DB } from "./helpers.js";
 
@@ -32,6 +32,21 @@ describe("parseWebhook", () => {
   });
   it("ignora eventos de status", () => {
     expect(parseWebhook({ entry: [{ changes: [{ field: "messages", value: { statuses: [{}] } }] }] })).toEqual([]);
+  });
+});
+
+describe("parseStatuses", () => {
+  it("extrai status de entrega e o erro de uma falha", () => {
+    const failed = {
+      entry: [{ changes: [{ field: "messages", value: { statuses: [{
+        id: "wamid.X", status: "failed", recipient_id: "5511988887777",
+        errors: [{ code: 131026, title: "Message undeliverable", error_data: { details: "x" } }],
+      }] } }] }],
+    };
+    expect(parseStatuses(failed)).toEqual([
+      { wamid: "wamid.X", status: "failed", recipient: "5511988887777", errors: [{ code: 131026, title: "Message undeliverable", message: undefined, details: "x" }] },
+    ]);
+    expect(parseStatuses(payload("w1", "oi"))).toEqual([]);
   });
 });
 

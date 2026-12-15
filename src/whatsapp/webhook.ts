@@ -63,3 +63,34 @@ export function parseWebhook(payload: any): InboundMessage[] {
   }
   return out;
 }
+
+export interface DeliveryStatus {
+  wamid: string;
+  status: string; // sent, delivered, read, failed
+  recipient: string;
+  errors: { code?: number; title?: string; message?: string; details?: string }[];
+}
+
+/** Extrai os status de entrega (sent/delivered/read/failed). Uma falha de entrega so aparece aqui: o POST de envio ja tinha voltado 200. */
+export function parseStatuses(payload: any): DeliveryStatus[] {
+  const out: DeliveryStatus[] = [];
+  for (const entry of payload?.entry ?? []) {
+    for (const change of entry?.changes ?? []) {
+      if (change?.field !== "messages") continue;
+      for (const s of change?.value?.statuses ?? []) {
+        out.push({
+          wamid: s.id,
+          status: s.status,
+          recipient: s.recipient_id,
+          errors: (s.errors ?? []).map((e: any) => ({
+            code: e.code,
+            title: e.title,
+            message: e.message,
+            details: e.error_data?.details,
+          })),
+        });
+      }
+    }
+  }
+  return out;
+}

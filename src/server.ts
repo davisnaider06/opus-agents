@@ -9,7 +9,7 @@ import { getTenant, getTenantByPhoneNumberId, type Tenant } from "./tenant.js";
 import { SIM_PREFIX, type Channel } from "./whatsapp/client.js";
 import { PANEL_HTML } from "./panel-page.js";
 import { SIMULATOR_HTML } from "./simulator-page.js";
-import { parseWebhook, verifySignature } from "./whatsapp/webhook.js";
+import { parseStatuses, parseWebhook, verifySignature } from "./whatsapp/webhook.js";
 import { sendOutbound } from "./worker.js";
 
 export interface ServerDeps {
@@ -55,6 +55,11 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
       }
     } else {
       req.log.warn("WA_APP_SECRET vazio: assinatura do webhook NAO conferida (aceitavel so em desenvolvimento)");
+    }
+    for (const st of parseStatuses(json)) {
+      const fields = { wamid: st.wamid, status: st.status, errors: st.errors };
+      if (st.status === "failed") req.log.error(fields, "falha na entrega da mensagem");
+      else req.log.info(fields, "status de entrega");
     }
     for (const msg of parseWebhook(json)) {
       const tenant = await getTenantByPhoneNumberId(db, msg.phoneNumberId);
