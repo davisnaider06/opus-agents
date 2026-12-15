@@ -37,7 +37,7 @@ Secretária 24h no WhatsApp, multi-cliente, da Opus (opusnex.com.br). Primeiro a
 - `src/agent/tools.ts` ferramentas: buscar_horarios, agendar, meus_agendamentos, cancelar, remarcar, atualizar_lead, transferir_humano. Lista em ordem fixa (cache).
 - `src/scheduling.ts` cálculo de horários livres (função pura `computeSlots`) e gravação.
 - `src/report.ts` relatório por cliente (leads, conversão, fora do horário, primeira resposta, handoffs, custo).
-- `tenants/<slug>.json` cadastro de cada cliente (expediente, serviços, profissionais, base de conhecimento); `src/tenant-upsert.ts` aplica no banco.
+- `tenants/<slug>.json` cadastro de cada cliente (expediente, serviços, profissionais, base de conhecimento, tom, nicho, agenda on/off, saúde); `src/tenant-upsert.ts` aplica no banco. Contrato dos campos e API (`/admin/ficha/schema`, `GET|PUT /admin/fichas/:slug`) em `docs/ficha.md`.
 - `src/scripts/` migrate, seed (`npm run seed -- <slug>`), chat (conversa pelo terminal sem WhatsApp).
 - `.claude/skills/` passos repetíveis: `deploy-custo-zero`, `novo-cliente`, `testar-agente`.
 

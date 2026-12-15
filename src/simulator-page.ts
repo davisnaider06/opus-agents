@@ -18,7 +18,22 @@ export const SIMULATOR_HTML = `<!doctype html>
   <input id="tenant" type="number" value="1" min="1" style="width:60px" title="id do cliente">
   <button id="nova" type="button">Nova conversa</button>
   <button id="liberar" type="button" title="Tira do humano todas as conversas deste cliente, inclusive as do WhatsApp">Devolver tudo ao bot</button>
+  <button id="abrirRoteiro" type="button" title="Roda uma lista de perguntas, cada bloco numa conversa nova">Roteiro de validacao</button>
 </header>
+<div id="roteiro" hidden style="padding:10px;background:#fff;border-bottom:1px solid #ddd">
+  <div style="font-size:13px;margin-bottom:6px">Uma mensagem por linha. Linha em branco separa conversas (cada bloco vira um cliente novo). Use as perguntas reais do cliente e algumas pegadinhas.</div>
+  <textarea id="rt" rows="8" style="width:100%;font:13px monospace">quanto custa o corte?
+e a barba?
+
+tem horario amanha de manha?
+
+voces fazem luzes?
+
+quero falar com uma pessoa
+
+me ajuda a fazer meu trabalho de escola</textarea>
+  <button id="rodar" type="button" style="margin-top:6px;padding:6px 12px">Rodar roteiro</button> <span id="rstatus" style="font-size:13px"></span>
+</div>
 <div id="log"></div>
 <form id="f"><textarea id="t" rows="2" placeholder="Escreva como se fosse o cliente no WhatsApp"></textarea><button id="b">Enviar</button></form>
 <script>
@@ -32,6 +47,35 @@ $("nova").onclick = () => { from = newFrom(); $("log").innerHTML = ""; add("sys"
 $("liberar").onclick = async () => {
   const res = await fetch("/admin/tenants/" + $("tenant").value + "/release-all", { method: "POST", headers: { authorization: "Bearer " + $("token").value.trim() } });
   add("sys", res.ok ? "Conversas devolvidas ao bot: " + (await res.json()).released : "Falhou (" + res.status + ")");
+};
+$("abrirRoteiro").onclick = () => { $("roteiro").hidden = !$("roteiro").hidden; };
+async function simulate(fromId, text){
+  const res = await fetch("/admin/tenants/" + $("tenant").value + "/simulate", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + $("token").value.trim() },
+    body: JSON.stringify({ from: fromId, text }),
+  });
+  if (!res.ok) throw new Error(res.status === 401 ? "token invalido" : "erro " + res.status + ": " + (await res.text()));
+  return res.json();
+}
+$("rodar").onclick = async () => {
+  const blocks = $("rt").value.split(/\\n\\s*\\n/).map((b) => b.split("\\n").map((l) => l.trim()).filter(Boolean)).filter((b) => b.length);
+  $("rodar").disabled = true; $("log").innerHTML = "";
+  try {
+    for (const [i, block] of blocks.entries()) {
+      const f = "rt" + Date.now().toString(36) + i;
+      add("sys", "Conversa " + (i + 1) + " de " + blocks.length);
+      $("rstatus").textContent = "rodando conversa " + (i + 1) + " de " + blocks.length + "...";
+      for (const text of block) {
+        add("in", text);
+        const data = await simulate(f, text);
+        for (const r of data.replies) add("out", (r.sender === "humano" ? "[humano] " : "") + r.body);
+        if (data.status === "humano") { add("sys", "transferida para humano"); break; }
+      }
+    }
+    $("rstatus").textContent = "pronto: leia as respostas e corrija a ficha onde errou";
+  } catch (err) { $("rstatus").textContent = "parou: " + err.message; }
+  finally { $("rodar").disabled = false; }
 };
 $("t").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("f").requestSubmit(); } });
 $("f").onsubmit = async (e) => {

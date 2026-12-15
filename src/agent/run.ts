@@ -4,7 +4,7 @@ import type { Db } from "../db.js";
 import { listProfessionals, listServices, type Tenant } from "../tenant.js";
 import { costUsd } from "./pricing.js";
 import { buildSystemPrompt } from "./prompt.js";
-import { executeTool, toolDefinitions } from "./tools.js";
+import { executeTool, toolsFor } from "./tools.js";
 
 /** So o necessario do SDK, para os testes poderem trocar por um modelo falso. */
 export type CreateMessage = (params: Anthropic.MessageCreateParamsNonStreaming) => Promise<Anthropic.Message>;
@@ -69,7 +69,7 @@ export async function runAgentTurn(params: {
       model,
       max_tokens: 4096,
       system,
-      tools: toolDefinitions,
+      tools: toolsFor(tenant),
       messages,
       cache_control: { type: "ephemeral" }, // cacheia tambem o historico da conversa
       output_config: { effort: "low" }, // atendimento simples: menos espera, menos tokens

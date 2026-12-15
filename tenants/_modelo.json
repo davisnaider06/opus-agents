@@ -10,6 +10,13 @@
   "whatsapp_phone_number_id": "000000000000000",
   "owner_whatsapp": "5512900000000",
   "channel": "meta",
+  "niche": "barbearia",
+  "tone": "",
+  "booking_fields": [],
+  "handoff_topics": [],
+  "extra_rules": "",
+  "scheduling": true,
+  "health": false,
   "business_hours": {
     "1": [],
     "2": [["09:00", "12:00"], ["13:00", "19:00"]],

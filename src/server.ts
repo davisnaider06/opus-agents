@@ -11,6 +11,7 @@ import { PANEL_HTML } from "./panel-page.js";
 import { SIMULATOR_HTML } from "./simulator-page.js";
 import { parseStatuses, parseWebhook, verifySignature } from "./whatsapp/webhook.js";
 import { parseTwilioInbound, verifyTwilioSignature } from "./whatsapp/twilio.js";
+import { readTenantFile, tenantFileSchema, upsertTenant } from "./tenant-upsert.js";
 import { sendOutbound } from "./worker.js";
 
 export interface ServerDeps {
@@ -123,6 +124,31 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
     admin.addHook("onRequest", async (req, reply) => {
       if (!config.ADMIN_TOKEN || req.headers.authorization !== `Bearer ${config.ADMIN_TOKEN}`) {
         return reply.code(401).send({ error: "nao autorizado" });
+      }
+    });
+
+    // ---- Ficha do cliente (o formulario do /interno usa estas rotas) ----
+    // Formato da ficha em JSON Schema, para montar e validar o formulario do lado de la.
+    admin.get("/admin/ficha/schema", async () => z.toJSONSchema(tenantFileSchema, { io: "input" }));
+
+    admin.get("/admin/fichas/:slug", async (req, reply) => {
+      const file = await readTenantFile(db, (req.params as { slug: string }).slug);
+      return file ?? reply.code(404).send({ error: "cliente nao encontrado" });
+    });
+
+    // Cria ou atualiza. Cliente gravado por aqui NAO deve estar em SEED_TENANTS, senao o deploy sobrescreve com o arquivo.
+    admin.put("/admin/fichas/:slug", async (req, reply) => {
+      const parsed = tenantFileSchema.safeParse(jsonOf(req.body));
+      if (!parsed.success) {
+        return reply.code(400).send({ error: "ficha invalida", issues: parsed.error.issues.map((i) => ({ campo: i.path.join("."), erro: i.message })) });
+      }
+      if (parsed.data.slug !== (req.params as { slug: string }).slug) return reply.code(400).send({ error: "slug do corpo diferente da URL" });
+      try {
+        const id = await upsertTenant(db, parsed.data);
+        return { ok: true, id };
+      } catch (e: any) {
+        if (e?.code === "23505") return reply.code(409).send({ error: "numero do WhatsApp ja usado por outro cliente" });
+        throw e;
       }
     });
 

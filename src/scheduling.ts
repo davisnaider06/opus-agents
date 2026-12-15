@@ -117,7 +117,7 @@ export async function book(
   db: Db,
   tenant: Tenant,
   leadId: number,
-  input: { serviceId: number; start: string; professionalId?: number },
+  input: { serviceId: number; start: string; professionalId?: number; details?: Record<string, string> },
   now: DateTime = DateTime.now(),
 ): Promise<Booked> {
   const start = DateTime.fromISO(input.start, { zone: tenant.timezone });
@@ -135,9 +135,9 @@ export async function book(
   for (const pro of slot.professionals) {
     try {
       const r = await db.query(
-        `INSERT INTO appointment (tenant_id, lead_id, service_id, professional_id, starts_at, ends_at)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING appointment.id::int AS id`,
-        [tenant.id, leadId, svc.id, pro.id, start.toJSDate(), start.plus({ minutes: svc.duration_min }).toJSDate()],
+        `INSERT INTO appointment (tenant_id, lead_id, service_id, professional_id, starts_at, ends_at, details)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING appointment.id::int AS id`,
+        [tenant.id, leadId, svc.id, pro.id, start.toJSDate(), start.plus({ minutes: svc.duration_min }).toJSDate(), JSON.stringify(input.details ?? {})],
       );
       await db.query(
         `UPDATE lead SET status = 'agendado' WHERE lead.id = $1 AND lead.status IN ('novo','em_atendimento','perdido')`,

@@ -23,7 +23,12 @@ const fmt = (d: DateTime) => d.setLocale("pt-BR").toFormat("cccc dd/MM 'as' HH:m
 
 const inputs = {
   buscar_horarios: z.object({ servico_id: z.number().int(), data: z.string(), profissional_id: z.number().int().optional() }),
-  agendar: z.object({ servico_id: z.number().int(), inicio: z.string(), profissional_id: z.number().int().optional() }),
+  agendar: z.object({
+    servico_id: z.number().int(),
+    inicio: z.string(),
+    profissional_id: z.number().int().optional(),
+    dados: z.record(z.string(), z.string()).optional(),
+  }),
   meus_agendamentos: z.object({}),
   cancelar_agendamento: z.object({ agendamento_id: z.number().int() }),
   remarcar_agendamento: z.object({
@@ -63,6 +68,11 @@ export const toolDefinitions: Anthropic.Tool[] = [
         servico_id: { type: "integer" },
         inicio: { type: "string", description: "Inicio no formato YYYY-MM-DDTHH:mm, horario local do estabelecimento" },
         profissional_id: { type: "integer", description: "Opcional" },
+        dados: {
+          type: "object",
+          additionalProperties: { type: "string" },
+          description: "Respostas do cliente aos dados pedidos antes de agendar (quando o negocio pede algum).",
+        },
       },
       required: ["servico_id", "inicio"],
       additionalProperties: false,
@@ -122,6 +132,13 @@ export const toolDefinitions: Anthropic.Tool[] = [
   },
 ].map((t) => ({ ...t, strict: true })) as Anthropic.Tool[];
 
+const SCHEDULING_TOOLS = new Set(["buscar_horarios", "agendar", "meus_agendamentos", "cancelar_agendamento", "remarcar_agendamento"]);
+
+/** Ferramentas do cliente. Fixas por cliente (cache intacto); sem agenda, o agente so atende, qualifica e transfere. */
+export function toolsFor(tenant: Tenant): Anthropic.Tool[] {
+  return tenant.scheduling_enabled ? toolDefinitions : toolDefinitions.filter((t) => !SCHEDULING_TOOLS.has(t.name));
+}
+
 export async function executeTool(name: string, rawInput: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   const schema = inputs[name as ToolName];
   if (!schema) return { content: `Ferramenta desconhecida: ${name}`, isError: true };
@@ -129,6 +146,9 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
   if (!parsed.success) return { content: `Entrada invalida: ${parsed.error.message}`, isError: true };
   const input = parsed.data as any;
   const { db, tenant, leadId, now } = ctx;
+  if (!tenant.scheduling_enabled && SCHEDULING_TOOLS.has(name)) {
+    return { content: "Este negocio nao agenda pelo WhatsApp. Transfira para a equipe.", isError: true };
+  }
 
   try {
     switch (name as ToolName) {
@@ -141,7 +161,7 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
         return { content: `Horarios livres para ${service} em ${input.data}:\n${lines.join("\n")}` };
       }
       case "agendar": {
-        const b = await book(db, tenant, leadId, { serviceId: input.servico_id, start: input.inicio, professionalId: input.profissional_id }, now);
+        const b = await book(db, tenant, leadId, { serviceId: input.servico_id, start: input.inicio, professionalId: input.profissional_id, details: input.dados }, now);
         return { content: `Agendado. id ${b.id}: ${b.service} ${fmt(b.start)} com ${b.professional}.` };
       }
       case "meus_agendamentos": {

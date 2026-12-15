@@ -19,6 +19,13 @@ export interface Tenant {
   owner_whatsapp: string | null;
   channel: "meta" | "twilio";
   twilio_from: string | null;
+  niche: string;
+  tone: string;
+  booking_fields: string[];
+  handoff_topics: string[];
+  extra_rules: string;
+  scheduling_enabled: boolean;
+  health_data: boolean;
 }
 
 export interface Service {
@@ -36,7 +43,8 @@ export interface Professional {
 const tenantColumns = `tenant.id::int AS id, tenant.slug, tenant.name, tenant.agent_name, tenant.timezone,
   tenant.knowledge_base, tenant.business_hours, tenant.slot_step_min, tenant.min_notice_min,
   tenant.booking_horizon_days, tenant.handoff_timeout_min, tenant.wa_phone_number_id, tenant.wa_access_token, tenant.owner_whatsapp,
-  tenant.channel, tenant.twilio_from`;
+  tenant.channel, tenant.twilio_from, tenant.niche, tenant.tone, tenant.booking_fields, tenant.handoff_topics,
+  tenant.extra_rules, tenant.scheduling_enabled, tenant.health_data`;
 
 export async function getTenant(db: Db | Tx, id: number): Promise<Tenant> {
   const r = await db.query(`SELECT ${tenantColumns} FROM tenant WHERE tenant.id = $1`, [id]);
