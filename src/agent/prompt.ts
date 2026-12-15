@@ -12,7 +12,8 @@ function formatHours(tenant: Tenant): string {
 }
 
 function formatPrice(cents: number | null): string {
-  return cents == null ? "preco sob consulta" : `R$ ${(cents / 100).toFixed(2).replace(".", ",")}`;
+  if (cents == null) return "preco sob consulta";
+  return cents === 0 ? "gratuito" : `R$ ${(cents / 100).toFixed(2).replace(".", ",")}`;
 }
 
 /**

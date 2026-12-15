@@ -45,6 +45,11 @@ describe("prompt por nicho", () => {
     expect(p).toContain("192 (SAMU)");
   });
 
+  it("servico com preco zero aparece como gratuito", () => {
+    const p = buildSystemPrompt(base, [{ id: 1, name: "Diagnostico", duration_min: 45, price_cents: 0 }], pro);
+    expect(p).toContain("Diagnostico, 45 min, gratuito");
+  });
+
   it("sem agenda: some a secao de profissionais e as ferramentas de agenda", async () => {
     const t: Tenant = { ...base, scheduling_enabled: false };
     const p = buildSystemPrompt(t, svc, pro);
