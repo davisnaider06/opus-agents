@@ -134,6 +134,35 @@ describe("fluxo de atendimento", () => {
     expect(templates).toEqual([["5512999990000", "aviso_humano", "pt_BR", ["Joao (+5511977776666)", "quer desconto"]]]);
   });
 
+  it("Twilio: aviso ao dono usa o modelo da ficha (ContentSid); cliente do iBarber recebe wa.me e a tela do iBarber", async () => {
+    await db.query(
+      `UPDATE tenant SET owner_whatsapp = '5512999990000', channel = 'twilio', twilio_from = '14155238886',
+              handoff_template = 'HX123', booking_url = 'https://app.ibarber.com.br/agendar/navalha', ibarber_company_id = 'emp-1'`,
+    );
+    const handoffScript = () => scriptedModel([
+      [{ type: "tool_use", name: "transferir_humano", input: { motivo: "reclamacao" } }],
+      [{ type: "text", text: "Vou chamar alguem da equipe.", citations: null }],
+    ]);
+    const { sent, channel } = fakeChannel();
+    const templates: unknown[] = [];
+    const withTemplate = { ...channel, sendTemplate: async (...a: unknown[]) => (templates.push(a), "w") };
+    await receive("quero reclamar");
+    await processNext({ db, create: handoffScript().create, model: "m", channelFor: () => withTemplate, now: () => now, notify: { template: "modelo_da_meta" } });
+    expect(templates).toEqual([["5512999990000", "HX123", "pt_BR", ["Joao (+5511988887777)", "reclamacao"]]]);
+
+    // Sem modelo na ficha: no Twilio nao usa o modelo da Meta (env); manda texto.
+    await db.query("UPDATE tenant SET handoff_template = NULL");
+    await receive("outra", "5511977776666");
+    await processNext({ db, create: handoffScript().create, model: "m", channelFor: () => withTemplate, now: () => now, notify: { template: "modelo_da_meta" } });
+    expect(templates).toHaveLength(1);
+    const aviso = sent.find((x) => x.to === "5512999990000")!;
+    expect(aviso.body).toContain("https://wa.me/5511977776666");
+    expect(aviso.body).toContain("https://app.ibarber.com.br/empresa/atendimento-ia");
+    await db.query(
+      "UPDATE tenant SET channel = 'meta', twilio_from = NULL, booking_url = NULL, ibarber_company_id = NULL, handoff_template = NULL",
+    );
+  });
+
   it("falha ao avisar o dono nao derruba o atendimento", async () => {
     await db.query("UPDATE tenant SET owner_whatsapp = '5512999990000'");
     const { sent, channel } = fakeChannel();

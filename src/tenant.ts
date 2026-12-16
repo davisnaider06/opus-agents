@@ -27,6 +27,9 @@ export interface Tenant {
   scheduling_enabled: boolean;
   health_data: boolean;
   followup: unknown; // cru do banco; ler com followupConfig()
+  booking_url: string | null;
+  ibarber_company_id: string | null;
+  handoff_template: string | null;
 }
 
 export interface Service {
@@ -45,7 +48,8 @@ const tenantColumns = `tenant.id::int AS id, tenant.slug, tenant.name, tenant.ag
   tenant.knowledge_base, tenant.business_hours, tenant.slot_step_min, tenant.min_notice_min,
   tenant.booking_horizon_days, tenant.handoff_timeout_min, tenant.wa_phone_number_id, tenant.wa_access_token, tenant.owner_whatsapp,
   tenant.channel, tenant.twilio_from, tenant.niche, tenant.tone, tenant.booking_fields, tenant.handoff_topics,
-  tenant.extra_rules, tenant.scheduling_enabled, tenant.health_data, tenant.followup`;
+  tenant.extra_rules, tenant.scheduling_enabled, tenant.health_data, tenant.followup,
+  tenant.booking_url, tenant.ibarber_company_id, tenant.handoff_template`;
 
 export async function getTenant(db: Db | Tx, id: number): Promise<Tenant> {
   const r = await db.query(`SELECT ${tenantColumns} FROM tenant WHERE tenant.id = $1`, [id]);
@@ -65,6 +69,14 @@ export async function getTenantByTwilioFrom(db: Db | Tx, fromDigits: string): Pr
   const r = await db.query(
     `SELECT ${tenantColumns} FROM tenant WHERE tenant.twilio_from = $1 AND tenant.channel = 'twilio' AND tenant.active`,
     [fromDigits],
+  );
+  return r.rows[0] ?? null;
+}
+
+export async function getTenantByIbarberCompany(db: Db | Tx, companyId: string): Promise<Tenant | null> {
+  const r = await db.query(
+    `SELECT ${tenantColumns} FROM tenant WHERE tenant.ibarber_company_id = $1 AND tenant.active`,
+    [companyId],
   );
   return r.rows[0] ?? null;
 }

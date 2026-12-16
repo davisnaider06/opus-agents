@@ -10,6 +10,7 @@ import type { Tenant } from "./tenant.js";
 import { WhatsAppCloudChannel, withSimulator } from "./whatsapp/client.js";
 import { TwilioChannel } from "./whatsapp/twilio.js";
 import { startWorker } from "./worker.js";
+import { ibarberApi } from "./saas/ibarber.js";
 
 const config = loadConfig();
 const db = createPool(config.DATABASE_URL);
@@ -42,11 +43,13 @@ for (const [i, slug] of seedSlugs.entries()) {
   const id = await upsertTenant(db, file, i === 0 ? { phoneNumberId: process.env.WA_PHONE_NUMBER_ID } : undefined);
   console.log(`cliente ${slug} aplicado (id ${id})`);
 }
-const app = buildServer({ db, config, channelFor });
+const create = (params: Anthropic.MessageCreateParamsNonStreaming) => anthropic.messages.create(params);
+const ibarber = config.IBARBER_API_URL && config.IBARBER_API_KEY ? ibarberApi(config.IBARBER_API_URL, config.IBARBER_API_KEY) : undefined;
+const app = buildServer({ db, config, channelFor, agent: { create, model: config.AGENT_MODEL }, ibarber });
 // Um processo so (API + worker). Antes de escalar para varias instancias, travar a conversa durante o processamento.
 const stopWorker = startWorker({
   db,
-  create: (params) => anthropic.messages.create(params),
+  create,
   model: config.AGENT_MODEL,
   channelFor,
   notify: { template: config.WA_HANDOFF_TEMPLATE || undefined, panelUrl: config.PUBLIC_URL ? `${config.PUBLIC_URL}/painel` : undefined },

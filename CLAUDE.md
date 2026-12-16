@@ -37,6 +37,8 @@ Secretária 24h no WhatsApp, multi-cliente, da Opus (opusnex.com.br). Primeiro a
 - `src/agent/prompt.ts` system prompt por cliente. **Nada volátil aqui** (data/hora vai na mensagem do usuário) para não quebrar o cache.
 - `src/agent/tools.ts` ferramentas: buscar_horarios, agendar, meus_agendamentos, cancelar, remarcar, atualizar_lead, transferir_humano. Lista em ordem fixa (cache).
 - `src/scheduling.ts` cálculo de horários livres (função pura `computeSlots`) e gravação.
+- `src/agent/owner-chat.ts` chat do dono com a Stella (tela do SaaS): ferramentas só de leitura (relatório, conversas, agenda/faturamento/serviços do iBarber), transcrição em `owner_chat_message`.
+- `src/saas/ibarber.ts` cliente da API de integração do iBarber; rotas `/v1/ibarber/*` em `src/server.ts` (Bearer `IBARBER_V1_KEY`, sempre escopo de uma empresa).
 - `src/report.ts` relatório por cliente (leads, conversão, fora do horário, primeira resposta, handoffs, custo).
 - `tenants/<slug>.json` cadastro de cada cliente (expediente, serviços, profissionais, base de conhecimento, tom, nicho, agenda on/off, saúde); `src/tenant-upsert.ts` aplica no banco. Contrato dos campos e API (`/admin/ficha/schema`, `GET|PUT /admin/fichas/:slug`) em `docs/ficha.md`.
 - `src/scripts/` migrate, seed (`npm run seed -- <slug>`), chat (conversa pelo terminal sem WhatsApp).

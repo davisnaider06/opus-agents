@@ -18,8 +18,9 @@ export interface WorkerDeps {
 
 /**
  * Avisa o dono (tenant.owner_whatsapp) que uma conversa precisa de humano.
- * Texto simples so chega se o dono falou com o numero nas ultimas 24 h; com WA_HANDOFF_TEMPLATE usa o modelo aprovado.
- * Falha aqui nunca derruba o atendimento: so vai para o log.
+ * Texto simples so chega se o dono falou com o numero da Stella nas ultimas 24 h. Por isso, com modelo aprovado
+ * (tenant.handoff_template, ContentSid no Twilio; ou WA_HANDOFF_TEMPLATE na Meta) o aviso sai pelo modelo.
+ * Se o modelo falhar, tenta o texto. Falha aqui nunca derruba o atendimento: so vai para o log.
  */
 export async function notifyOwner(deps: WorkerDeps, tenant: Tenant, channel: Channel, conversationId: number, reason: string) {
   if (!tenant.owner_whatsapp) return;
@@ -28,17 +29,34 @@ export async function notifyOwner(deps: WorkerDeps, tenant: Tenant, channel: Cha
        JOIN lead ON lead.id = conversation.lead_id WHERE conversation.id = $1`,
     [conversationId],
   );
-  const who = `${lead.rows[0]?.who ?? "cliente"} (+${lead.rows[0]?.wa_id ?? "?"})`;
-  try {
-    if (deps.notify?.template && tenant.channel !== "twilio" && channel.sendTemplate) {
-      await channel.sendTemplate(tenant.owner_whatsapp, deps.notify.template, "pt_BR", [who, reason]);
-    } else {
-      const link = deps.notify?.panelUrl ? `\nResponda pelo painel: ${deps.notify.panelUrl}` : "";
-      await channel.sendText(tenant.owner_whatsapp, `[${tenant.name}] ${who} precisa de atendimento humano.\nMotivo: ${reason}${link}`);
+  const waId: string = lead.rows[0]?.wa_id ?? "";
+  const who = `${lead.rows[0]?.who ?? "cliente"} (+${waId || "?"})`;
+  const template = tenant.handoff_template || (tenant.channel === "meta" ? deps.notify?.template : undefined);
+  if (template && channel.sendTemplate) {
+    try {
+      await channel.sendTemplate(tenant.owner_whatsapp, template, "pt_BR", [who, reason]);
+      return;
+    } catch (err) {
+      deps.log?.(`falha no modelo de aviso ao dono do cliente ${tenant.slug}; tentando texto`, err);
     }
+  }
+  try {
+    await channel.sendText(tenant.owner_whatsapp, handoffText(tenant, who, waId, reason, deps.notify?.panelUrl));
   } catch (err) {
     deps.log?.(`falha ao avisar o dono do cliente ${tenant.slug}`, err);
   }
+}
+
+/** Texto do aviso. Cliente do iBarber responde pela tela Atendimento IA ou direto pelo WhatsApp dele. */
+export function handoffText(tenant: Tenant, who: string, waId: string, reason: string, panelUrl?: string): string {
+  const lines = [`[${tenant.name}] ${who} precisa de atendimento humano.`, `Motivo: ${reason}`];
+  if (waId && !waId.startsWith("sim")) lines.push(`Falar com o cliente: https://wa.me/${waId}`);
+  if (tenant.ibarber_company_id && tenant.booking_url) {
+    lines.push(`Ou responda pelo iBarber, em Atendimento IA: ${new URL(tenant.booking_url).origin}/empresa/atendimento-ia`);
+  } else if (panelUrl) {
+    lines.push(`Responda pelo painel: ${panelUrl}`);
+  }
+  return lines.join("\n");
 }
 
 const FALLBACK_REPLY =

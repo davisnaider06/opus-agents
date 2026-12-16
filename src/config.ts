@@ -16,6 +16,11 @@ const schema = z.object({
   // Twilio (clientes com channel = 'twilio'). Auth Token tambem confere a assinatura do webhook.
   TWILIO_ACCOUNT_SID: z.string().default(""),
   TWILIO_AUTH_TOKEN: z.string().default(""),
+  // iBarber. IBARBER_V1_KEY: chave que o backend do iBarber usa para chamar /v1/ibarber (so leitura + chat do dono).
+  // IBARBER_API_URL + IBARBER_API_KEY: a Stella consultando o iBarber (agenda, faturamento, servicos) no chat do dono.
+  IBARBER_V1_KEY: z.string().default(""),
+  IBARBER_API_URL: z.string().default(""),
+  IBARBER_API_KEY: z.string().default(""),
   REPLY_DEBOUNCE_MS: z.coerce.number().int().min(0).default(4000),
   PORT: z.coerce.number().int().default(3000),
 });
