@@ -37,7 +37,16 @@ Dois jeitos de gravar a mesma ficha:
 | `scheduling` | não (`true`) | `false` = negócio sem agenda: tira dúvidas, qualifica e transfere. |
 | `health` | não (`false`) | `true` na área da saúde: liga regra fixa de não tratar sintoma/diagnóstico e de urgência (SAMU 192). |
 | `followup` | não (cadência padrão) | Follow-up quando o cliente para de responder. `enabled` (padrão `true`); `in_window_min` (padrão `[10, 60, 240, 1320]`, minutos depois da nossa última mensagem; a Stella escreve com o contexto da conversa, só dentro da janela de 24 h); `quiet_hours` (padrão `["21:00","08:00"]`, nada sai nesse intervalo); `templates` (padrão `[]`): passos fora da janela, cada um `{after_hours, template, preview}`, onde `template` é o ContentSid `HX...` no Twilio (ou o nome do modelo na Meta), aprovado como marketing, com `{{1}}` = primeiro nome, e `preview` é o texto do modelo. Para quando o cliente responde, agenda, vira cliente, diz que não tem interesse ou vai para humano. |
+| `booking_url` | não | Link onde o cliente final marca horário sozinho (https). Com `scheduling: false`, a Stella envia este link quando o cliente quer marcar, e nunca diz que reservou. Cliente do iBarber: `https://<front do iBarber>/agendar/<slug da empresa>`. |
+| `ibarber_company_id` | não | `companies.id` da empresa no iBarber. Liga a tela **Atendimento IA** do iBarber a este cliente (relatório, conversas, resposta do dono e chat do dono com a Stella). Exige `scheduling: false` (a agenda é a do iBarber). |
+| `handoff_template` | não | Modelo aprovado para avisar o dono (`owner_whatsapp`) fora da janela de 24 h: ContentSid `HX...` no Twilio, nome do modelo na Meta. `{{1}}` = cliente (nome e número), `{{2}}` = motivo. Sem ele: na Meta vale `WA_HANDOFF_TEMPLATE`; no Twilio vai texto simples, que só chega se o dono falou com o número da Stella nas últimas 24 h. |
 
 ## Validar antes de entregar
 
 `/simulador` > **Roteiro de validação**: cole as perguntas reais do cliente (uma por linha, linha em branco separa conversas) e algumas pegadinhas (preço inexistente, horário fechado, assunto fora do negócio, pedido de humano). Erro de resposta se corrige na ficha, não no código.
+
+## iBarber
+
+- `POST /admin/fichas/:slug/importar-ibarber` (Bearer `ADMIN_TOKEN`) copia serviços (preço, duração) e equipe do iBarber para a ficha. Rodar depois de cadastrar e sempre que a barbearia mudar preço. A conversa com o cliente usa a ficha, então não depende do iBarber estar no ar.
+- `/v1/ibarber/empresas/:empresa/...` (Bearer `IBARBER_V1_KEY`) é o que o backend do iBarber chama: `GET` (resumo), `GET relatorio?de&ate`, `GET conversas?status`, `GET conversas/:id/mensagens`, `POST conversas/:id/responder {texto}`, `POST conversas/:id/devolver`, `GET chat`, `POST chat {texto}`. Tudo filtrado pela empresa.
+- Envs: `IBARBER_V1_KEY` (o iBarber chamando a Stella), `IBARBER_API_URL` + `IBARBER_API_KEY` (a Stella lendo agenda, faturamento e serviços do iBarber no chat do dono).

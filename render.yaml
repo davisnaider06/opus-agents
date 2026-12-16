@@ -29,3 +29,11 @@ services:
         sync: false
       - key: ADMIN_TOKEN
         generateValue: true
+      # iBarber: chave que o backend do iBarber usa em /v1/ibarber (colar a mesma la em OPUS_AGENTS_KEY).
+      - key: IBARBER_V1_KEY
+        generateValue: true
+      # Stella lendo o iBarber no chat do dono: URL do backend do iBarber e a chave que ele espera (OPUS_INTEGRACAO_KEY la).
+      - key: IBARBER_API_URL
+        sync: false
+      - key: IBARBER_API_KEY
+        sync: false

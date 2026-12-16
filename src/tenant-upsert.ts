@@ -40,11 +40,24 @@ export const tenantFileSchema = z.object({
   health: z.boolean().default(false),
   // Follow-up quando o cliente para de responder. Sem o campo, vale a cadencia padrao (src/followup.ts).
   followup: followupSchema.default(followupSchema.parse({})),
+  // ---- Ligacao com os SaaS da Opus ----
+  // Link onde o cliente final marca horario (ex.: pagina /agendar/<slug> do iBarber). Com scheduling false, a Stella envia este link.
+  booking_url: z.string().url().regex(/^https:\/\//, "use https").optional(),
+  // companies.id da empresa no iBarber. Liga a tela "Atendimento IA" do iBarber a este cliente.
+  ibarber_company_id: z.string().min(1).optional(),
+  // Modelo aprovado para avisar o dono fora da janela de 24 h: ContentSid HX... no Twilio, nome do modelo na Meta.
+  // Variaveis: {{1}} = cliente (nome e numero), {{2}} = motivo.
+  handoff_template: z.string().min(1).optional(),
 })
   .refine((f) => f.channel !== "twilio" || !!f.twilio_from, { message: "channel twilio exige twilio_from", path: ["twilio_from"] })
   .refine((f) => !f.scheduling || (f.services.length > 0 && f.professionals.length > 0), {
     message: "com agendamento ligado, cadastre ao menos um servico e um profissional",
     path: ["services"],
+  })
+  // A agenda de quem usa o iBarber e a do iBarber: a Stella nao pode ter uma segunda agenda em paralelo.
+  .refine((f) => !f.ibarber_company_id || !f.scheduling, {
+    message: "cliente ligado ao iBarber usa scheduling false e booking_url (link de agendamento do iBarber)",
+    path: ["scheduling"],
   });
 
 export type TenantFile = z.infer<typeof tenantFileSchema>;
@@ -64,8 +77,8 @@ export async function upsertTenant(
       `INSERT INTO tenant (slug, name, agent_name, timezone, slot_step_min, min_notice_min, booking_horizon_days,
                            handoff_timeout_min, business_hours, knowledge_base, wa_phone_number_id, wa_access_token, owner_whatsapp,
                            channel, twilio_from, niche, tone, booking_fields, handoff_topics, extra_rules,
-                           scheduling_enabled, health_data, followup)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+                           scheduling_enabled, health_data, followup, booking_url, ibarber_company_id, handoff_template)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
        ON CONFLICT (slug) DO UPDATE SET
          name = EXCLUDED.name, agent_name = EXCLUDED.agent_name, timezone = EXCLUDED.timezone,
          slot_step_min = EXCLUDED.slot_step_min, min_notice_min = EXCLUDED.min_notice_min,
@@ -78,7 +91,8 @@ export async function upsertTenant(
          niche = EXCLUDED.niche, tone = EXCLUDED.tone, booking_fields = EXCLUDED.booking_fields,
          handoff_topics = EXCLUDED.handoff_topics, extra_rules = EXCLUDED.extra_rules,
          scheduling_enabled = EXCLUDED.scheduling_enabled, health_data = EXCLUDED.health_data,
-         followup = EXCLUDED.followup
+         followup = EXCLUDED.followup, booking_url = EXCLUDED.booking_url,
+         ibarber_company_id = EXCLUDED.ibarber_company_id, handoff_template = EXCLUDED.handoff_template
        RETURNING tenant.id::int AS id`,
       [
         file.slug, file.name, file.agent_name, file.timezone, file.slot_step_min, file.min_notice_min,
@@ -87,6 +101,7 @@ export async function upsertTenant(
         file.owner_whatsapp ?? null, file.channel, file.twilio_from ?? null,
         file.niche, file.tone, JSON.stringify(file.booking_fields), JSON.stringify(file.handoff_topics), file.extra_rules,
         file.scheduling, file.health, JSON.stringify(file.followup),
+        file.booking_url ?? null, file.ibarber_company_id ?? null, file.handoff_template ?? null,
       ],
     );
     const tenantId: number = t.rows[0].id;
@@ -129,7 +144,8 @@ export async function readTenantFile(db: Db, slug: string): Promise<TenantFile |
             tenant.min_notice_min, tenant.booking_horizon_days, tenant.handoff_timeout_min, tenant.business_hours,
             tenant.knowledge_base, tenant.wa_phone_number_id, tenant.owner_whatsapp, tenant.channel, tenant.twilio_from,
             tenant.niche, tenant.tone, tenant.booking_fields, tenant.handoff_topics, tenant.extra_rules,
-            tenant.scheduling_enabled, tenant.health_data, tenant.followup
+            tenant.scheduling_enabled, tenant.health_data, tenant.followup,
+            tenant.booking_url, tenant.ibarber_company_id, tenant.handoff_template
        FROM tenant WHERE tenant.slug = $1`,
     [slug],
   );
@@ -152,5 +168,7 @@ export async function readTenantFile(db: Db, slug: string): Promise<TenantFile |
     channel: r.channel, twilio_from: r.twilio_from ?? undefined,
     niche: r.niche, tone: r.tone, booking_fields: r.booking_fields, handoff_topics: r.handoff_topics, extra_rules: r.extra_rules,
     scheduling: r.scheduling_enabled, health: r.health_data, followup: followupConfig(r.followup),
+    booking_url: r.booking_url ?? undefined, ibarber_company_id: r.ibarber_company_id ?? undefined,
+    handoff_template: r.handoff_template ?? undefined,
   };
 }
