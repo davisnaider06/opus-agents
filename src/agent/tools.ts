@@ -27,7 +27,7 @@ const inputs = {
     servico_id: z.number().int(),
     inicio: z.string(),
     profissional_id: z.number().int().optional(),
-    dados: z.record(z.string(), z.string()).optional(),
+    dados: z.array(z.object({ campo: z.string(), valor: z.string() })).optional(),
   }),
   meus_agendamentos: z.object({}),
   cancelar_agendamento: z.object({ agendamento_id: z.number().int() }),
@@ -68,10 +68,16 @@ export const toolDefinitions: Anthropic.Tool[] = [
         servico_id: { type: "integer" },
         inicio: { type: "string", description: "Inicio no formato YYYY-MM-DDTHH:mm, horario local do estabelecimento" },
         profissional_id: { type: "integer", description: "Opcional" },
+        // Lista de pares, e nao objeto livre: a API so aceita additionalProperties: false em objetos de ferramenta.
         dados: {
-          type: "object",
-          additionalProperties: { type: "string" },
+          type: "array",
           description: "Respostas do cliente aos dados pedidos antes de agendar (quando o negocio pede algum).",
+          items: {
+            type: "object",
+            properties: { campo: { type: "string" }, valor: { type: "string" } },
+            required: ["campo", "valor"],
+            additionalProperties: false,
+          },
         },
       },
       required: ["servico_id", "inicio"],
@@ -161,7 +167,7 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
         return { content: `Horarios livres para ${service} em ${input.data}:\n${lines.join("\n")}` };
       }
       case "agendar": {
-        const b = await book(db, tenant, leadId, { serviceId: input.servico_id, start: input.inicio, professionalId: input.profissional_id, details: input.dados }, now);
+        const b = await book(db, tenant, leadId, { serviceId: input.servico_id, start: input.inicio, professionalId: input.profissional_id, details: input.dados ? Object.fromEntries(input.dados.map((d: { campo: string; valor: string }) => [d.campo, d.valor])) : undefined }, now);
         return { content: `Agendado. id ${b.id}: ${b.service} ${fmt(b.start)} com ${b.professional}.` };
       }
       case "meus_agendamentos": {

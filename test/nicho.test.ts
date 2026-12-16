@@ -68,12 +68,24 @@ describe("prompt por nicho", () => {
     const now = DateTime.fromISO("2026-12-12T07:00", { zone: tz });
     const r = await executeTool(
       "agendar",
-      { servico_id: 1, inicio: "2026-12-15T10:00", dados: { convenio: "Unimed" } },
+      { servico_id: 1, inicio: "2026-12-15T10:00", dados: [{ campo: "convenio", valor: "Unimed" }] },
       { db, tenant: await getTenant(db, base.id), leadId: lead.rows[0].id, conversationId: 1, now },
     );
     expect(r.isError).toBeFalsy();
     const a = await db.query("SELECT appointment.details FROM appointment WHERE appointment.tenant_id = $1", [base.id]);
     expect(a.rows[0].details).toEqual({ convenio: "Unimed" });
+  });
+});
+
+describe("definicao das ferramentas", () => {
+  // Regressao: a API recusa (400) objeto com additionalProperties diferente de false, e a recusa derruba todo atendimento.
+  it("todo objeto do schema tem additionalProperties: false", () => {
+    const walk = (node: any, path: string): string[] => {
+      if (!node || typeof node !== "object") return [];
+      const bad = node.type === "object" && node.additionalProperties !== false ? [path] : [];
+      return bad.concat(...Object.entries(node).map(([k, v]) => walk(v, `${path}.${k}`)));
+    };
+    expect(toolDefinitions.flatMap((t) => walk(t.input_schema, t.name))).toEqual([]);
   });
 });
 
