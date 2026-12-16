@@ -1,3 +1,4 @@
+import { THINKING_BETA } from "./agent/run.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { loadConfig } from "./config.js";
 import { readFile } from "node:fs/promises";
@@ -12,7 +13,7 @@ import { startWorker } from "./worker.js";
 
 const config = loadConfig();
 const db = createPool(config.DATABASE_URL);
-const anthropic = new Anthropic();
+const anthropic = new Anthropic({ defaultHeaders: { "anthropic-beta": THINKING_BETA } });
 
 const channelFor = (tenant: Tenant) =>
   withSimulator(() => {

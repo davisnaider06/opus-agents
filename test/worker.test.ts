@@ -33,6 +33,8 @@ describe("fluxo de atendimento", () => {
     expect(lastUser[0].text).toContain("oi\nqueria saber o endereco");
     expect(lastUser[0].text).toContain("[agora: sábado, 12/12/2026 09:00]");
     expect(sent).toEqual([{ to: "5511988887777", body: "Oi! Fica na Rua A, 1." }]);
+    // blocos de thinking de prompt antigo sao descartados, nao derrubam a conversa
+    expect((model.calls[0] as { thinking?: unknown }).thinking).toEqual({ type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } });
     // prompt fixo com cache e custo registrado
     expect((model.calls[0].system as Array<{ cache_control?: unknown }>)[0].cache_control).toEqual({ type: "ephemeral" });
     const cost = await db.query("SELECT llm_call.cost_usd::float AS c FROM llm_call");

@@ -53,6 +53,8 @@ describe("prompt por nicho", () => {
     expect(p).toContain("so cumprimentou");
     expect(p).toContain("SPIN");
     expect(p).toContain("nao negue");
+    expect(p).toContain(`Sou a ${base.agent_name}, assistente da ${base.name}`);
+    expect(p).toContain("perguntar especificamente o que voce e");
     expect(p).not.toContain("Pergunte tudo numa mensagem so");
   });
 

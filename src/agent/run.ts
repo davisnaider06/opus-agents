@@ -16,6 +16,9 @@ export interface AgentTurnResult {
 
 const MAX_STEPS = 6;
 
+/** Beta exigido pelo thinking.block_binding acima. Vai no cliente Anthropic (index.ts e chat.ts). */
+export const THINKING_BETA = "thinking-binding-controls-2026-08-01";
+
 export async function runAgentTurn(params: {
   db: Db;
   create: CreateMessage;
@@ -72,6 +75,9 @@ export async function runAgentTurn(params: {
       tools: toolsFor(tenant),
       messages,
       cache_control: { type: "ephemeral" }, // cacheia tambem o historico da conversa
+      // Mudanca de prompt (deploy ou ficha editada) invalida os blocos de thinking antigos da conversa.
+      // Com drop_block a API descarta esses blocos em vez de recusar a chamada com 400.
+      thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
       output_config: { effort: "low" }, // atendimento simples: menos espera, menos tokens
     } as Anthropic.MessageCreateParamsNonStreaming);
 

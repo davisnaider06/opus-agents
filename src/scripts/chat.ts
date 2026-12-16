@@ -1,5 +1,6 @@
 // Conversa com a secretaria pelo terminal, sem WhatsApp. Usa o modelo de verdade e o banco local.
 // Uso: npm run chat -- [slug-do-cliente]
+import { THINKING_BETA } from "../agent/run.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { createInterface } from "node:readline/promises";
 import { loadConfig } from "../config.js";
@@ -14,7 +15,7 @@ const slug = process.argv[2] ?? "navalha-demo";
 const t = await db.query("SELECT tenant.id::int AS id FROM tenant WHERE tenant.slug = $1", [slug]);
 if (!t.rowCount) throw new Error(`cliente ${slug} nao existe; rode npm run seed`);
 const tenant = await getTenant(db, t.rows[0].id);
-const anthropic = new Anthropic();
+const anthropic = new Anthropic({ defaultHeaders: { "anthropic-beta": THINKING_BETA } });
 const waId = `terminal-${Date.now()}`;
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 console.log(`Conversando com ${tenant.agent_name} (${tenant.name}). Ctrl+C para sair.\n`);
