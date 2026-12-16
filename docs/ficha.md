@@ -17,7 +17,7 @@ Dois jeitos de gravar a mesma ficha:
 | --- | --- | --- |
 | `slug` | sim | Identificador: minúsculas, números e hífen. Não muda depois. |
 | `name` | sim | Nome do negócio como o cliente final conhece. |
-| `agent_name` | não (`Milo`) | Nome da secretária. |
+| `agent_name` | não (`Stella`) | Nome da secretária. Padrão da Opus: Stella em todos os clientes; não mudar sem decisão do Davi. |
 | `timezone` | não (`America/Sao_Paulo`) | Fuso do negócio. |
 | `business_hours` | sim | `{"1": [["09:00","12:00"],["13:00","18:00"]], ...}`. 1 = segunda ... 7 = domingo. Lista vazia = fechado. |
 | `services` | sim se `scheduling` | `[{name, duration_min, price_cents}]`. `price_cents: null` = "sob consulta". Sem agenda, vira só tabela de preço. |

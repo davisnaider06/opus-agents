@@ -1,7 +1,7 @@
 {
   "slug": "navalha-demo",
   "name": "Barbearia Navalha de Ouro",
-  "agent_name": "Milo",
+  "agent_name": "Stella",
   "timezone": "America/Sao_Paulo",
   "slot_step_min": 30,
   "min_notice_min": 60,

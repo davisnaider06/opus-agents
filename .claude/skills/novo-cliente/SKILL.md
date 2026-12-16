@@ -9,7 +9,7 @@ Cada cliente é um arquivo `tenants/<slug>.json`. Partir de `tenants/_modelo.jso
 
 ## Coletar com o Davi (perguntar o que faltar, não inventar)
 
-- Nome do negócio e nome da secretária (padrão Milo).
+- Nome do negócio e nome da secretária (sempre Stella, padrão da Opus).
 - Endereço, como chegar, estacionamento.
 - Horário por dia da semana (chave 1 = segunda ... 7 = domingo; lista vazia = fechado; pode ter mais de uma janela no dia, ex. almoço).
 - Serviços com duração em minutos e preço (ou `null` se for sob consulta).

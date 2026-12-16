@@ -6,7 +6,7 @@ const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
 export const tenantFileSchema = z.object({
   slug: z.string().regex(/^[a-z0-9-]+$/),
   name: z.string().min(1),
-  agent_name: z.string().default("Milo"),
+  agent_name: z.string().default("Stella"), // padrao da Opus para todos os clientes (16/12/2026)
   timezone: z.string().default("America/Sao_Paulo"),
   slot_step_min: z.number().int().positive().default(30),
   min_notice_min: z.number().int().min(0).default(60),

@@ -1,7 +1,7 @@
 {
   "slug": "nome-do-cliente",
   "name": "Nome do negocio como o cliente fala",
-  "agent_name": "Milo",
+  "agent_name": "Stella",
   "timezone": "America/Sao_Paulo",
   "slot_step_min": 30,
   "min_notice_min": 60,
