@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "../src/db.js";
 import { ingestInbound } from "../src/inbound.js";
 import type { Tenant } from "../src/tenant.js";
-import { processNext, releaseStaleHandoffs } from "../src/worker.js";
+import { processNext, releaseStaleHandoffs, splitBubbles } from "../src/worker.js";
 import { fakeChannel, freshDb, scriptedModel, seedTenant } from "./helpers.js";
 
 const now = DateTime.fromISO("2026-12-12T09:00", { zone: "America/Sao_Paulo" });
@@ -41,6 +41,21 @@ describe("fluxo de atendimento", () => {
     expect(conv.rows[0].first_response_ms).not.toBeNull();
     // nada mais pendente
     expect(await processNext({ db, create: model.create, model: "m", channelFor: () => channel })).toBe(false);
+  });
+
+  it("linha em branco na resposta vira mensagens separadas no WhatsApp", async () => {
+    await receive("oi");
+    const model = scriptedModel([[{ type: "text", text: "Boa tarde!\n\nTudo bem? Como posso ajudar?", citations: null }]]);
+    const { sent, channel } = fakeChannel();
+    await processNext({ db, create: model.create, model: "m", channelFor: () => channel, now: () => now });
+    expect(sent.map((s) => s.body)).toEqual(["Boa tarde!", "Tudo bem? Como posso ajudar?"]);
+    const out = await db.query("SELECT message.body FROM message WHERE message.direction = 'out' ORDER BY message.id");
+    expect(out.rows.map((r) => r.body)).toEqual(["Boa tarde!", "Tudo bem? Como posso ajudar?"]);
+  });
+
+  it("splitBubbles junta o excedente no ultimo balao", () => {
+    expect(splitBubbles("a\n\nb\n \nc\n\nd")).toEqual(["a", "b", "c\n\nd"]);
+    expect(splitBubbles("linha 1\nlinha 2")).toEqual(["linha 1\nlinha 2"]);
   });
 
   it("agenda em dois turnos usando as ferramentas e lembra do historico", async () => {

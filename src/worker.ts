@@ -67,6 +67,16 @@ export async function handoffConversation(db: Db, conversationId: number, reason
   );
 }
 
+/**
+ * Quebra a resposta em mensagens separadas nas linhas em branco, como uma pessoa manda no WhatsApp.
+ * No maximo 3 baloes: o excedente vai junto no ultimo, para nao inundar o cliente.
+ */
+export function splitBubbles(text: string, max = 3): string[] {
+  const parts = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length <= max) return parts;
+  return [...parts.slice(0, max - 1), parts.slice(max - 1).join("\n\n")];
+}
+
 export async function sendOutbound(
   db: Db, channel: Channel, tenantId: number, conversationId: number, to: string, body: string, sender: "bot" | "humano",
 ) {
@@ -108,7 +118,9 @@ export async function processNext(deps: WorkerDeps): Promise<boolean> {
     });
     await db.query("UPDATE message SET handled = true WHERE message.id = ANY($1::bigint[])", [ids]);
 
-    if (result.reply) await sendOutbound(db, channel, tenant.id, conv.id, to, result.reply, "bot");
+    if (result.reply) {
+      for (const bubble of splitBubbles(result.reply)) await sendOutbound(db, channel, tenant.id, conv.id, to, bubble, "bot");
+    }
     if (result.handoff) {
       await handoffConversation(db, conv.id, result.handoff.reason);
       await notifyOwner(deps, tenant, channel, conv.id, result.handoff.reason);

@@ -45,6 +45,17 @@ describe("prompt por nicho", () => {
     expect(p).toContain("192 (SAMU)");
   });
 
+  it("jeito de conversar: curto, sem se anunciar virtual, sem oferecer agenda no oi, nao nega ser automatico", () => {
+    const p = buildSystemPrompt(base, svc, pro);
+    expect(p).not.toContain("secretaria virtual de");
+    expect(p).not.toContain("24 horas por dia");
+    expect(p).toContain("no maximo 2 frases curtas");
+    expect(p).toContain("so cumprimentou");
+    expect(p).toContain("SPIN");
+    expect(p).toContain("nao negue");
+    expect(p).not.toContain("Pergunte tudo numa mensagem so");
+  });
+
   it("servico com preco zero aparece como gratuito", () => {
     const p = buildSystemPrompt(base, [{ id: 1, name: "Diagnostico", duration_min: 45, price_cents: 0 }], pro);
     expect(p).toContain("Diagnostico, 45 min, gratuito");

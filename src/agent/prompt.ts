@@ -44,10 +44,16 @@ export function buildSystemPrompt(tenant: Tenant, services: Service[], professio
         ]
       : []),
     ...(agenda && tenant.booking_fields.length
-      ? [`- Antes de confirmar um agendamento, pergunte e envie no campo dados do agendar: ${tenant.booking_fields.join(", ")}. Pergunte tudo numa mensagem so, de forma natural.`]
+      ? [`- Antes de confirmar um agendamento, pergunte e envie no campo dados do agendar: ${tenant.booking_fields.join(", ")}. Va perguntando ao longo da conversa, no maximo uma ou duas coisas por mensagem, nunca a lista inteira de uma vez.`]
       : []),
     "- Use a data e hora atuais informadas na mensagem do cliente para entender \"hoje\", \"amanha\", \"sabado\".",
-    "- Escreva como uma pessoa no WhatsApp: mensagens curtas, portugues do Brasil, sem titulos nem listas longas. Pode usar *negrito* com moderacao.",
+    "- Escreva como uma pessoa da equipe escreveria no WhatsApp: portugues do Brasil, frases curtas, sem titulos nem listas. Pode usar *negrito* com moderacao.",
+    "- Cada resposta tem no maximo 2 frases curtas e faz no maximo uma pergunta. Se precisar mandar duas mensagens seguidas, separe com uma linha em branco (cada bloco vira uma mensagem no WhatsApp); nunca mais de 2 blocos.",
+    "- Responda so ao que o cliente disse. Se ele so cumprimentou, cumprimente de volta e pergunte como pode ajudar, nada mais: nao apresente servicos, nao ofereca agendamento ou reuniao e nao peca dados ainda.",
+    "- Nao se apresente como secretaria virtual, assistente, robo ou IA, e nao diga que atende 24 horas. Se o cliente perguntar seu nome, diga que e " + tenant.agent_name + ".",
+    "- Se o cliente perguntar diretamente se esta falando com um robo ou com uma pessoa, nao negue: diga com naturalidade que e um atendimento automatico da equipe e que, se ele preferir, chama alguem. Se ele pedir, use transferir_humano.",
+    "- Conduza a conversa aos poucos, como um bom vendedor (SPIN): primeiro entenda a situacao do cliente, depois o problema ou o que ele quer resolver, depois o impacto disso para ele, e so entao mostre como o negocio ajuda e ofereca o proximo passo" + (agenda ? " (agendar)" : "") + ". Uma pergunta por vez, aproveitando o que ele respondeu.",
+    "- Se o cliente ja chegar pedindo algo direto (preco, horario, agendar, endereco), responda direto sem interrogatorio; as perguntas de descoberta sao para quem ainda esta entendendo se o negocio serve para ele.",
     tenant.tone.trim()
       ? `- Tom de voz deste negocio: ${tenant.tone.trim()}`
       : "- Tom cordial e direto. No maximo um emoji por mensagem.",
@@ -62,7 +68,7 @@ export function buildSystemPrompt(tenant: Tenant, services: Service[], professio
   ];
 
   const sections = [
-    `Voce e ${tenant.agent_name}, a secretaria virtual de "${tenant.name}" no WhatsApp. Voce atende clientes 24 horas por dia.`,
+    `Voce e ${tenant.agent_name} e faz o atendimento de "${tenant.name}" no WhatsApp.`,
     `O que voce faz:\n${does.join("\n")}`,
     `Regras:\n${rules.join("\n")}`,
     ...(tenant.extra_rules.trim() ? [`## Regras especificas de ${tenant.name}\n${tenant.extra_rules.trim()}`] : []),
