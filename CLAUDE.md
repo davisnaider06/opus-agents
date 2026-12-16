@@ -32,6 +32,7 @@ Secretária 24h no WhatsApp, multi-cliente, da Opus (opusnex.com.br). Primeiro a
 - `src/whatsapp/twilio.ts` canal Twilio (envio, parse do formulario, assinatura X-Twilio-Signature). Provedor escolhido por cliente em `tenant.channel` ('meta' | 'twilio'); webhook em `/webhooks/twilio` e `/webhooks/twilio/status`.
 - `src/inbound.ts` grava a mensagem (idempotente pelo `wamid`), abre/reusa conversa (nova após 24 h) e agenda resposta com debounce.
 - `src/worker.ts` pega conversa vencida, roda o agente, envia, faz handoff, devolve ao bot após `handoff_timeout_min`.
+- `src/followup.ts` cadência de follow-up (função pura `nextFollowup`, janela de 24 h, horário de silêncio, modelos fora da janela); o worker manda com `processFollowup`. `POST /admin/conversations/:id/followup-now` antecipa o próximo passo para teste.
 - `src/agent/run.ts` loop do agente (máx. 6 passos), grava `llm_call` (custo) e `llm_message` (transcrição exata, só se o turno terminar).
 - `src/agent/prompt.ts` system prompt por cliente. **Nada volátil aqui** (data/hora vai na mensagem do usuário) para não quebrar o cache.
 - `src/agent/tools.ts` ferramentas: buscar_horarios, agendar, meus_agendamentos, cancelar, remarcar, atualizar_lead, transferir_humano. Lista em ordem fixa (cache).

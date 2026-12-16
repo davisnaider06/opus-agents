@@ -61,6 +61,7 @@ export async function ingestInbound(db: Db, tenant: Tenant, msg: InboundMessage,
     await tx.query(
       `UPDATE conversation
           SET last_inbound_at = GREATEST(conversation.last_inbound_at, $2),
+              followup_due_at = NULL,
               reply_due_at = CASE WHEN conversation.status = 'bot'
                                   THEN now() + make_interval(secs => $3::double precision / 1000)
                                   ELSE NULL END

@@ -68,6 +68,7 @@ export function withSimulator(real: () => Channel): Channel {
       if (!wamid.startsWith(SIM_PREFIX)) await real().markReadAndTyping?.(wamid);
     },
     async sendTemplate(to, name, language, params) {
+      if (to.startsWith(SIM_PREFIX)) return null;
       const ch = real();
       if (!ch.sendTemplate) throw new Error("canal sem suporte a modelo");
       return ch.sendTemplate(to, name, language, params);

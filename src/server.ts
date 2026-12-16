@@ -265,6 +265,18 @@ export function buildServer({ db, config, channelFor }: ServerDeps): FastifyInst
       await db.query("UPDATE conversation SET status = 'bot' WHERE conversation.id = $1 AND conversation.status = 'humano'", [id]);
       return { ok: true };
     });
+
+    // Teste: antecipa o proximo follow-up agendado da conversa para agora.
+    admin.post("/admin/conversations/:id/followup-now", async (req) => {
+      const { id } = z.object({ id: z.coerce.number() }).parse(req.params);
+      const r = await db.query(
+        `UPDATE conversation SET followup_due_at = now()
+          WHERE conversation.id = $1 AND conversation.followup_due_at IS NOT NULL
+          RETURNING conversation.followup_step AS step`,
+        [id],
+      );
+      return { ok: true, scheduled: r.rowCount === 1, step: r.rows[0]?.step ?? null };
+    });
   });
 
   return app;

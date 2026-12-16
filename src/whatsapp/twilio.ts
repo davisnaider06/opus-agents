@@ -59,7 +59,17 @@ export class TwilioChannel implements Channel {
   ) {}
 
   async sendText(to: string, body: string): Promise<string | null> {
-    const form = new URLSearchParams({ From: twilioAddr(this.fromDigits), To: twilioAddr(to), Body: body });
+    return this.send(to, { Body: body });
+  }
+
+  /** Modelo aprovado: no Twilio o "nome" e o ContentSid (HX...). Variaveis viram {"1": ..., "2": ...}. */
+  async sendTemplate(to: string, contentSid: string, _language: string, bodyParams: string[]): Promise<string | null> {
+    const vars = Object.fromEntries(bodyParams.map((v, i) => [String(i + 1), v]));
+    return this.send(to, { ContentSid: contentSid, ContentVariables: JSON.stringify(vars) });
+  }
+
+  private async send(to: string, fields: Record<string, string>): Promise<string | null> {
+    const form = new URLSearchParams({ From: twilioAddr(this.fromDigits), To: twilioAddr(to), ...fields });
     if (this.statusCallback) form.set("StatusCallback", this.statusCallback);
     const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${this.accountSid}/Messages.json`, {
       method: "POST",
@@ -73,5 +83,4 @@ export class TwilioChannel implements Channel {
     if (!res.ok) throw new Error(`Twilio API ${res.status}: ${JSON.stringify(json)}`);
     return json?.sid ?? null;
   }
-  // Sem sendTemplate por enquanto: no Twilio o modelo e um ContentSid aprovado. O aviso ao dono sai como texto.
 }

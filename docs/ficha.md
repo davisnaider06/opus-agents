@@ -36,6 +36,7 @@ Dois jeitos de gravar a mesma ficha:
 | `extra_rules` | não | Exceções do negócio ("não fazemos orçamento por foto"). Não é lugar de FAQ. |
 | `scheduling` | não (`true`) | `false` = negócio sem agenda: tira dúvidas, qualifica e transfere. |
 | `health` | não (`false`) | `true` na área da saúde: liga regra fixa de não tratar sintoma/diagnóstico e de urgência (SAMU 192). |
+| `followup` | não (cadência padrão) | Follow-up quando o cliente para de responder. `enabled` (padrão `true`); `in_window_min` (padrão `[10, 60, 240, 1320]`, minutos depois da nossa última mensagem; a Stella escreve com o contexto da conversa, só dentro da janela de 24 h); `quiet_hours` (padrão `["21:00","08:00"]`, nada sai nesse intervalo); `templates` (padrão `[]`): passos fora da janela, cada um `{after_hours, template, preview}`, onde `template` é o ContentSid `HX...` no Twilio (ou o nome do modelo na Meta), aprovado como marketing, com `{{1}}` = primeiro nome, e `preview` é o texto do modelo. Para quando o cliente responde, agenda, vira cliente, diz que não tem interesse ou vai para humano. |
 
 ## Validar antes de entregar
 

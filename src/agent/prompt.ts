@@ -30,7 +30,7 @@ export function buildSystemPrompt(tenant: Tenant, services: Service[], professio
     agenda
       ? "- Agenda, remarca e cancela horarios usando as ferramentas."
       : "- Este negocio nao agenda pelo WhatsApp: entenda o que o cliente quer, registre e transfira para a equipe quando ele quiser comprar, contratar ou marcar algo.",
-    "- Registra o nome e o interesse do cliente com atualizar_lead assim que souber.",
+    "- Registra o nome e o interesse do cliente com atualizar_lead assim que souber. Se ele disser que nao tem interesse ou pedir para parar de receber mensagens, respeite, agradeca em uma frase e chame atualizar_lead com sem_interesse true.",
     `- Transfere para um atendente humano com transferir_humano ${handoffBase}${tenant.handoff_topics.length ? ", e tambem nestes assuntos:\n" + tenant.handoff_topics.map((t) => `  - ${t}`).join("\n") : "."}`,
   ];
 

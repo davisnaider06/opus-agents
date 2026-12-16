@@ -37,7 +37,7 @@ const inputs = {
     inicio: z.string(),
     profissional_id: z.number().int().optional(),
   }),
-  atualizar_lead: z.object({ nome: z.string().optional(), interesse: z.string().optional() }),
+  atualizar_lead: z.object({ nome: z.string().optional(), interesse: z.string().optional(), sem_interesse: z.boolean().optional() }),
   transferir_humano: z.object({ motivo: z.string() }),
 };
 
@@ -122,6 +122,10 @@ export const toolDefinitions: Anthropic.Tool[] = [
       properties: {
         nome: { type: "string" },
         interesse: { type: "string", description: "Resumo curto do que o cliente quer" },
+        sem_interesse: {
+          type: "boolean",
+          description: "true quando o cliente disse que nao tem interesse ou pediu para nao receber mais mensagens. Para o follow-up.",
+        },
       },
       additionalProperties: false,
     },
@@ -190,11 +194,12 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
       }
       case "atualizar_lead": {
         await db.query(
-          `UPDATE lead SET name = COALESCE($3, lead.name), interest = COALESCE($4, lead.interest)
+          `UPDATE lead SET name = COALESCE($3, lead.name), interest = COALESCE($4, lead.interest),
+                  status = CASE WHEN $5 THEN 'perdido' ELSE lead.status END
             WHERE lead.id = $1 AND lead.tenant_id = $2`,
-          [leadId, tenant.id, input.nome ?? null, input.interesse ?? null],
+          [leadId, tenant.id, input.nome ?? null, input.interesse ?? null, input.sem_interesse === true],
         );
-        return { content: "Registrado." };
+        return { content: input.sem_interesse ? "Registrado. Nao havera mais follow-up para este cliente." : "Registrado." };
       }
       case "transferir_humano":
         return { content: "Conversa transferida. Avise o cliente que alguem da equipe vai responder.", handoff: { reason: input.motivo } };

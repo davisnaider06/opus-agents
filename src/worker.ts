@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import type { Db } from "./db.js";
 import { runAgentTurn, type CreateMessage } from "./agent/run.js";
+import { followupConfig, followupInstruction, nextFollowup } from "./followup.js";
 import { getTenant, type Tenant } from "./tenant.js";
 import type { Channel } from "./whatsapp/client.js";
 
@@ -61,7 +62,7 @@ async function claimDueConversation(db: Db) {
 
 export async function handoffConversation(db: Db, conversationId: number, reason: string) {
   await db.query(
-    `UPDATE conversation SET status = 'humano', handoff_reason = $2, handoff_at = now(), reply_due_at = NULL
+    `UPDATE conversation SET status = 'humano', handoff_reason = $2, handoff_at = now(), reply_due_at = NULL, followup_due_at = NULL
       WHERE conversation.id = $1`,
     [conversationId, reason],
   );
@@ -79,12 +80,24 @@ export function splitBubbles(text: string, max = 3): string[] {
 
 export async function sendOutbound(
   db: Db, channel: Channel, tenantId: number, conversationId: number, to: string, body: string, sender: "bot" | "humano",
+  followupStep: number | null = null,
 ) {
   const wamid = await channel.sendText(to, body);
   await db.query(
-    `INSERT INTO message (tenant_id, conversation_id, direction, sender, wamid, body, handled)
-     VALUES ($1, $2, 'out', $3, $4, $5, true)`,
-    [tenantId, conversationId, sender, wamid, body],
+    `INSERT INTO message (tenant_id, conversation_id, direction, sender, wamid, body, handled, followup_step)
+     VALUES ($1, $2, 'out', $3, $4, $5, true, $6)`,
+    [tenantId, conversationId, sender, wamid, body, followupStep],
+  );
+}
+
+/** Comeca a cadencia de follow-up a partir de agora (nossa ultima mensagem ficou sem resposta). */
+async function armFollowup(db: Db, tenant: Tenant, conversationId: number, now: Date) {
+  const c = await db.query("SELECT conversation.last_inbound_at FROM conversation WHERE conversation.id = $1", [conversationId]);
+  const next = nextFollowup(followupConfig(tenant.followup), 0, now, c.rows[0].last_inbound_at, tenant.timezone);
+  await db.query(
+    `UPDATE conversation SET followup_step = $2, followup_base_at = $3, followup_due_at = $4
+      WHERE conversation.id = $1 AND conversation.status = 'bot'`,
+    [conversationId, next?.step ?? 0, now, next?.dueAt ?? null],
   );
 }
 
@@ -110,13 +123,23 @@ export async function processNext(deps: WorkerDeps): Promise<boolean> {
 
   await channel.markReadAndTyping?.(lastWamid).catch((e) => deps.log?.("falha ao marcar como lida", e));
 
+  // Follow-ups por modelo (fora da janela) nao passam pelo modelo: conta para a Stella o que ela "disse".
+  const unseen = await db.query(
+    `SELECT message.id::int AS id, message.body FROM message
+       JOIN conversation ON conversation.id = message.conversation_id
+      WHERE conversation.lead_id = $1 AND message.direction = 'out' AND message.followup_step IS NOT NULL AND NOT message.handled
+      ORDER BY message.id`,
+    [conv.lead_id],
+  );
+  const note = unseen.rows.map((m) => `[Enquanto o cliente nao respondia, voce enviou: "${m.body}"]\n`).join("");
+
   try {
     const result = await runAgentTurn({
       db, create: deps.create, model: deps.model, tenant, leadId: conv.lead_id, conversationId: conv.id,
-      userText: pendingMsgs.rows.map((m) => m.body ?? "").join("\n"),
+      userText: note + pendingMsgs.rows.map((m) => m.body ?? "").join("\n"),
       now: deps.now?.() ?? DateTime.now(),
     });
-    await db.query("UPDATE message SET handled = true WHERE message.id = ANY($1::bigint[])", [ids]);
+    await db.query("UPDATE message SET handled = true WHERE message.id = ANY($1::bigint[])", [[...ids, ...unseen.rows.map((m) => m.id)]]);
 
     if (result.reply) {
       for (const bubble of splitBubbles(result.reply)) await sendOutbound(db, channel, tenant.id, conv.id, to, bubble, "bot");
@@ -126,6 +149,8 @@ export async function processNext(deps: WorkerDeps): Promise<boolean> {
       await notifyOwner(deps, tenant, channel, conv.id, result.handoff.reason);
       if (!result.reply) await sendOutbound(db, channel, tenant.id, conv.id, to, "Vou chamar alguem da equipe para continuar seu atendimento.", "bot");
       deps.log?.(`conversa ${conv.id} transferida para humano: ${result.handoff.reason}`);
+    } else if (result.reply) {
+      await armFollowup(db, tenant, conv.id, (deps.now?.() ?? DateTime.now()).toJSDate());
     }
     if (result.reply || result.handoff) {
       await db.query(
@@ -144,6 +169,87 @@ export async function processNext(deps: WorkerDeps): Promise<boolean> {
     await sendOutbound(db, channel, tenant.id, conv.id, to, FALLBACK_REPLY, "bot").catch((e) => deps.log?.("falha no fallback", e));
     await notifyOwner(deps, tenant, channel, conv.id, "erro interno do agente");
   }
+  return true;
+}
+
+/**
+ * Manda o follow-up vencido de uma conversa (cliente sem responder) e agenda o proximo passo.
+ * Para quando o cliente responde (inbound zera followup_due_at), agenda, vira cliente, diz que nao tem interesse
+ * (lead perdido) ou a conversa vai para humano. Erro aqui so vai para o log: follow-up nunca derruba atendimento.
+ */
+export async function processFollowup(deps: WorkerDeps): Promise<boolean> {
+  const { db } = deps;
+  const nowDt = deps.now?.() ?? DateTime.now();
+  const now = nowDt.toJSDate();
+  const claimed = await db.query(
+    `UPDATE conversation SET followup_due_at = NULL
+      WHERE conversation.id = (
+        SELECT conversation.id FROM conversation
+         WHERE conversation.followup_due_at <= $1 AND conversation.status = 'bot' AND conversation.reply_due_at IS NULL
+         ORDER BY conversation.followup_due_at
+         FOR UPDATE SKIP LOCKED
+         LIMIT 1)
+      RETURNING conversation.id::int AS id, conversation.tenant_id::int AS tenant_id, conversation.lead_id::int AS lead_id,
+                conversation.followup_step AS step, conversation.followup_base_at AS base_at, conversation.last_inbound_at`,
+    [now],
+  );
+  const conv = claimed.rows[0];
+  if (!conv) return false;
+
+  const tenant = await getTenant(db, conv.tenant_id);
+  const cfg = followupConfig(tenant.followup);
+  const lead = (
+    await db.query(
+      `SELECT lead.wa_id, lead.status, COALESCE(lead.name, lead.profile_name) AS name,
+              EXISTS (SELECT 1 FROM appointment WHERE appointment.lead_id = lead.id AND appointment.status = 'confirmado'
+                         AND appointment.starts_at > $2) AS has_appointment
+         FROM lead WHERE lead.id = $1`,
+      [conv.lead_id, now],
+    )
+  ).rows[0];
+  if (!cfg.enabled || ["agendado", "cliente", "perdido"].includes(lead.status) || lead.has_appointment) return true;
+
+  const step: number = conv.step;
+  const channel = deps.channelFor(tenant);
+  try {
+    if (step < cfg.in_window_min.length) {
+      const silentMin = Math.max(1, Math.round((now.getTime() - conv.base_at.getTime()) / 60_000));
+      const result = await runAgentTurn({
+        db, create: deps.create, model: deps.model, tenant, leadId: conv.lead_id, conversationId: conv.id,
+        userText: followupInstruction(step, silentMin), now: nowDt,
+      });
+      if (result.reply) {
+        for (const bubble of splitBubbles(result.reply)) await sendOutbound(db, channel, tenant.id, conv.id, lead.wa_id, bubble, "bot", step);
+      }
+      if (result.handoff) {
+        await handoffConversation(db, conv.id, result.handoff.reason);
+        await notifyOwner(deps, tenant, channel, conv.id, result.handoff.reason);
+        return true;
+      }
+    } else {
+      const t = cfg.templates[step - cfg.in_window_min.length];
+      if (!channel.sendTemplate) throw new Error("canal sem suporte a modelo");
+      const firstName = String(lead.name ?? "").trim().split(/\s+/)[0] || "";
+      const wamid = await channel.sendTemplate(lead.wa_id, t.template, "pt_BR", [firstName]);
+      await db.query(
+        `INSERT INTO message (tenant_id, conversation_id, direction, sender, wamid, body, handled, followup_step)
+         VALUES ($1, $2, 'out', 'bot', $3, $4, false, $5)`,
+        [tenant.id, conv.id, wamid, t.preview.replaceAll("{{1}}", firstName), step],
+      );
+    }
+    deps.log?.(`follow-up ${step + 1} enviado na conversa ${conv.id}`);
+  } catch (err) {
+    deps.log?.(`erro no follow-up ${step + 1} da conversa ${conv.id}`, err);
+  }
+
+  const next = nextFollowup(cfg, step + 1, conv.base_at, conv.last_inbound_at, tenant.timezone, now);
+  // So reagenda se o cliente nao escreveu nesse meio tempo (a resposta dele zera e reinicia a cadencia).
+  await db.query(
+    `UPDATE conversation SET followup_step = $2, followup_due_at = $3
+      WHERE conversation.id = $1 AND conversation.last_inbound_at = $4 AND conversation.status = 'bot'
+        AND conversation.reply_due_at IS NULL`,
+    [conv.id, next?.step ?? step + 1, next?.dueAt ?? null, conv.last_inbound_at],
+  );
   return true;
 }
 
@@ -168,7 +274,7 @@ export function startWorker(deps: WorkerDeps, intervalMs = 500): () => void {
           lastRelease = Date.now();
           await releaseStaleHandoffs(deps.db);
         }
-        const didWork = await processNext(deps);
+        const didWork = (await processNext(deps)) || (await processFollowup(deps));
         if (!didWork) await new Promise((r) => setTimeout(r, intervalMs));
       } catch (err) {
         deps.log?.("erro no loop do worker", err);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { withTx, type Db } from "./db.js";
+import { followupConfig, followupSchema } from "./followup.js";
 
 const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
 
@@ -37,6 +38,8 @@ export const tenantFileSchema = z.object({
   scheduling: z.boolean().default(true),
   // true para area da saude: liga a regra fixa de dado sensivel (LGPD) e de urgencia.
   health: z.boolean().default(false),
+  // Follow-up quando o cliente para de responder. Sem o campo, vale a cadencia padrao (src/followup.ts).
+  followup: followupSchema.default(followupSchema.parse({})),
 })
   .refine((f) => f.channel !== "twilio" || !!f.twilio_from, { message: "channel twilio exige twilio_from", path: ["twilio_from"] })
   .refine((f) => !f.scheduling || (f.services.length > 0 && f.professionals.length > 0), {
@@ -61,8 +64,8 @@ export async function upsertTenant(
       `INSERT INTO tenant (slug, name, agent_name, timezone, slot_step_min, min_notice_min, booking_horizon_days,
                            handoff_timeout_min, business_hours, knowledge_base, wa_phone_number_id, wa_access_token, owner_whatsapp,
                            channel, twilio_from, niche, tone, booking_fields, handoff_topics, extra_rules,
-                           scheduling_enabled, health_data)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+                           scheduling_enabled, health_data, followup)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
        ON CONFLICT (slug) DO UPDATE SET
          name = EXCLUDED.name, agent_name = EXCLUDED.agent_name, timezone = EXCLUDED.timezone,
          slot_step_min = EXCLUDED.slot_step_min, min_notice_min = EXCLUDED.min_notice_min,
@@ -74,7 +77,8 @@ export async function upsertTenant(
          channel = EXCLUDED.channel, twilio_from = EXCLUDED.twilio_from,
          niche = EXCLUDED.niche, tone = EXCLUDED.tone, booking_fields = EXCLUDED.booking_fields,
          handoff_topics = EXCLUDED.handoff_topics, extra_rules = EXCLUDED.extra_rules,
-         scheduling_enabled = EXCLUDED.scheduling_enabled, health_data = EXCLUDED.health_data
+         scheduling_enabled = EXCLUDED.scheduling_enabled, health_data = EXCLUDED.health_data,
+         followup = EXCLUDED.followup
        RETURNING tenant.id::int AS id`,
       [
         file.slug, file.name, file.agent_name, file.timezone, file.slot_step_min, file.min_notice_min,
@@ -82,7 +86,7 @@ export async function upsertTenant(
         file.whatsapp_phone_number_id || whatsapp?.phoneNumberId || null, whatsapp?.accessToken || null,
         file.owner_whatsapp ?? null, file.channel, file.twilio_from ?? null,
         file.niche, file.tone, JSON.stringify(file.booking_fields), JSON.stringify(file.handoff_topics), file.extra_rules,
-        file.scheduling, file.health,
+        file.scheduling, file.health, JSON.stringify(file.followup),
       ],
     );
     const tenantId: number = t.rows[0].id;
@@ -125,7 +129,7 @@ export async function readTenantFile(db: Db, slug: string): Promise<TenantFile |
             tenant.min_notice_min, tenant.booking_horizon_days, tenant.handoff_timeout_min, tenant.business_hours,
             tenant.knowledge_base, tenant.wa_phone_number_id, tenant.owner_whatsapp, tenant.channel, tenant.twilio_from,
             tenant.niche, tenant.tone, tenant.booking_fields, tenant.handoff_topics, tenant.extra_rules,
-            tenant.scheduling_enabled, tenant.health_data
+            tenant.scheduling_enabled, tenant.health_data, tenant.followup
        FROM tenant WHERE tenant.slug = $1`,
     [slug],
   );
@@ -147,6 +151,6 @@ export async function readTenantFile(db: Db, slug: string): Promise<TenantFile |
     whatsapp_phone_number_id: r.wa_phone_number_id ?? undefined, owner_whatsapp: r.owner_whatsapp ?? undefined,
     channel: r.channel, twilio_from: r.twilio_from ?? undefined,
     niche: r.niche, tone: r.tone, booking_fields: r.booking_fields, handoff_topics: r.handoff_topics, extra_rules: r.extra_rules,
-    scheduling: r.scheduling_enabled, health: r.health_data,
+    scheduling: r.scheduling_enabled, health: r.health_data, followup: followupConfig(r.followup),
   };
 }
