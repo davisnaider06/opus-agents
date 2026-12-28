@@ -43,6 +43,7 @@ Secretária 24h no WhatsApp, multi-cliente, da Opus (opusnex.com.br). Primeiro a
 - `tenants/<slug>.json` cadastro de cada cliente (expediente, serviços, profissionais, base de conhecimento, tom, nicho, agenda on/off, saúde); `src/tenant-upsert.ts` aplica no banco. Contrato dos campos e API (`/admin/ficha/schema`, `GET|PUT /admin/fichas/:slug`) em `docs/ficha.md`.
 - `src/scripts/` migrate, seed (`npm run seed -- <slug>`), chat (conversa pelo terminal sem WhatsApp).
 - `.claude/skills/` passos repetíveis: `deploy-custo-zero`, `novo-cliente`, `testar-agente`.
+- Time de conteúdo para Instagram: skills `conteudo-analista`, `conteudo-pauteiro`, `conteudo-roteirista`, `conteudo-motion`; regras e passagem de arquivos em `docs/conteudo-instagram.md`. Não faz parte do runtime.
 
 ## Convenções
 
