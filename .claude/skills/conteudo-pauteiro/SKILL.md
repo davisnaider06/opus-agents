@@ -13,7 +13,7 @@ Escrever 10 ideias: 6 em cima do que a análise mostrou que funciona, 3 variando
 
 Com meta de venda, marcar cada ideia como **alcance** (traz gente nova), **prova** (mostra que o Davi sabe fazer) ou **venda** (chama para conversar) e ter pelo menos 3 de prova.
 
-Tema fiscal ou financeiro: conferir a regra na norma ou em órgão oficial no dia, citar a data e não orientar caso concreto; quem decide é o contador.
+Tema fiscal ou financeiro: conferir a regra na norma e também no último comunicado do órgão oficial, buscando por "adiamento" e "prorrogação" (a CBS foi adiada por acordo dias antes de começar, e a norma com a data antiga continuava no ar), citar a data e não orientar caso concreto; quem decide é o contador.
 
 Cada ideia:
 

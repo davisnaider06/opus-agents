@@ -28,7 +28,7 @@ Junto do roteiro:
 - 3 ganchos alternativos, de tipos diferentes (pergunta, demonstração, afirmação que contraria o senso comum).
 - Capa: até 5 palavras.
 - Legenda: primeira linha que funcione sozinha, até 3 a 5 hashtags específicas.
-- Lista de todo fato ou número citado, com a fonte.
+- Lista de todo fato ou número citado, com a fonte. Reabrir cada fonte ao escrever: a pauta pode ter envelhecido ou estar errada. Prazo e regra fiscal são reconferidos também no dia de postar.
 
 ## Revisar antes de entregar
 
